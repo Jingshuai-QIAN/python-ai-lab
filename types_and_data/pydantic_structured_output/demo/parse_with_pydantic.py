@@ -179,6 +179,19 @@ def ex_validation_failure() -> None:
 def ex_extra_keys() -> None:
     """Compare ignored and forbidden extra keys on the same response.
 
+    `model_validate` checks a Python value you already have, such as a dict
+    built in code (here `raw_with_isbn`); it does no JSON parsing. By contrast,
+    `model_validate_json` takes a JSON string, parses it, and validates the
+    result in one call. Both return a model instance, or raise
+    `ValidationError` when the data does not fit the model.
+
+        - Input: {"title": "深度学习", "author": "Ian Goodfellow",
+          "year": 2016, "publisher": "MIT Press", "isbn": "978-7"}
+
+        - Output: Book(title='深度学习', author='Ian Goodfellow', year=2016,
+          publisher='MIT Press'), with `isbn` dropped; `StrictBook` raises a
+          `ValidationError` naming `isbn` instead.
+
     - Book silently drops `isbn`.
     - `extra="forbid"` turns schema drift into a reported error instead.
     """
