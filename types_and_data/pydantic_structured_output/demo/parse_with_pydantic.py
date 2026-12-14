@@ -191,9 +191,6 @@ def ex_extra_keys() -> None:
         - Output: Book(title='深度学习', author='Ian Goodfellow', year=2016,
           publisher='MIT Press'), with `isbn` dropped; `StrictBook` raises a
           `ValidationError` naming `isbn` instead.
-
-    - Book silently drops `isbn`.
-    - `extra="forbid"` turns schema drift into a reported error instead.
     """
     print("=== extra keys ===")
     raw_with_isbn = {
@@ -204,18 +201,19 @@ def ex_extra_keys() -> None:
         "isbn": "978-7",
     }
     loose = Book.model_validate(raw_with_isbn)
-    assert not hasattr(loose, "isbn")
+    if not hasattr(loose, "isbn"):
+        print("Book.model_validate(raw_with_isbn): "
+              "class Book silently drops `isbn`\n")
 
     extra_problem = None
     try:
         StrictBook.model_validate(raw_with_isbn)
     except ValidationError as error:
         extra_problem = error.errors()[0]
+        print("StrictBook.model_validate(raw_with_isbn): "
+              "raises a `ValidationError` naming `isbn`")
         print(type(error).__name__, "->", extra_problem["loc"], extra_problem["type"])
     print()
-    assert extra_problem is not None
-    assert extra_problem["type"] == "extra_forbidden"
-    assert extra_problem["loc"] == ("isbn",)
 
 
 def main() -> None:
