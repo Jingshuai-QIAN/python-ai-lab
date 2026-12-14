@@ -98,7 +98,12 @@ def format_feedback(error: ValidationError) -> str:
     return "The previous response failed validation. Fix these fields:\n" + "\n".join(lines)
 
 
-def main() -> None:
+def ex_validate_raw_text() -> None:
+    """Show that pydantic rejects the fenced response as it arrives.
+
+    The failure is a body-level error at the boundary, not a confusing field
+    error later, which is why the fence has to be stripped first.
+    """
     # pydantic does not strip Markdown fences: handing it the raw response fails
     # immediately with a body-level error, at the boundary instead of later.
     print("=== validating the raw text ===")
@@ -108,6 +113,9 @@ def main() -> None:
         print(type(error).__name__, "->", error.errors()[0]["msg"])
     print()
 
+
+def ex_validated_object() -> None:
+    """Parse the fenced response into a Book with one validation call."""
     # Fence off, then one call owns decode + convert + check. The year was the
     # string "2016"; lax mode turns it into 2016 because the field says `int`.
     # On a field whose text carries meaning (an ID, a postal code) that same
@@ -119,6 +127,9 @@ def main() -> None:
     assert book.year == 2016
     assert isinstance(book.year, int)
 
+
+def ex_model_schema() -> None:
+    """Print the JSON schema pydantic generates from the model."""
     # The prompt contract is generated from the model, so it cannot drift from
     # the field checks the way the hand-copied `REQUIRED_FIELDS` could.
     schema = Book.model_json_schema()
@@ -127,10 +138,14 @@ def main() -> None:
     print()
     assert schema["required"] == ["title", "author", "year", "publisher"]
 
+
+def ex_validation_failure() -> None:
+    """Validate a broken book and show the errors and retry feedback."""
     # Same broken data as the manual version. pydantic collects every problem
     # at once and returns structured errors; no message is assembled by hand.
     broken = {"title": "深度学习", "year": "2016 年"}
     problems = []
+    feedback = ""
     print("=== failure with pydantic ===")
     try:
         Book.model_validate(broken)
@@ -145,6 +160,9 @@ def main() -> None:
     assert "author: Field required" in feedback
     assert "year:" in feedback
 
+
+def ex_extra_keys() -> None:
+    """Compare ignored and forbidden extra keys on the same response."""
     # Extra keys: Book silently drops `isbn`, which is the manual version's
     # `unchecked` dict without the leak. `extra="forbid"` turns schema drift
     # into a reported error instead.
@@ -169,6 +187,15 @@ def main() -> None:
     assert extra_problem is not None
     assert extra_problem["type"] == "extra_forbidden"
     assert extra_problem["loc"] == ("isbn",)
+
+
+def main() -> None:
+    """Run each example step in order."""
+    ex_validate_raw_text()
+    ex_validated_object()
+    ex_model_schema()
+    ex_validation_failure()
+    ex_extra_keys()
 
 
 if __name__ == "__main__":
