@@ -4,7 +4,24 @@
 
 A personal learning repository for the Python techniques that AI application development actually requires.
 
-Each topic lives in its own folder under its section: a small runnable `demo.py` and a written conclusion in `notes.md`.
+Each topic lives in its own folder under its section: a small runnable `demo.py` and a written conclusion in `notes.md`. Every topic runs in one shared environment, and the packages they need are declared once in the root `requirements.txt`, not per folder.
+
+## Repository structure
+
+A section folder mirrors a heading in the checklist below, and each folder inside it covers one checklist entry:
+
+```text
+python/
+├── README.md                          # learning checklist, English
+├── README.zh.md                       # the same checklist in Chinese, entry for entry
+├── requirements.txt                   # dependencies shared by every topic, installed once
+└── types_and_data/                    # section folder, named after a checklist heading
+    └── pydantic_structured_output/    # one topic folder per checklist entry
+        ├── demo.py
+        └── notes.md
+```
+
+Files kept out of Git are omitted: virtual environments, caches, `tmp/`, and the private working notes listed in `.gitignore`.
 
 ## Learning checklist
 
