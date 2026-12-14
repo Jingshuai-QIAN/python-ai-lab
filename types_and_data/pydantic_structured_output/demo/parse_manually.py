@@ -8,23 +8,21 @@ Run with `python parse_manually.py` to see the four things you owe yourself:
 strip the wrapper, read the dict, check the fields, and build the error text.
 """
 
-from __future__ import annotations
-
 import json
+from sample_responses import MESSY_RESPONSE as RESPONSE
 
-# Same response as `sample_responses.py`: a JSON object wrapped in a Markdown
-# fence with a sentence of commentary below it, so the text cannot be passed to
-# `json.loads` directly.
-RESPONSE = """```json
-{
-  "title": "深度学习",
-  "author": "Ian Goodfellow",
-  "year": "2016",
-  "publisher": "MIT Press"
-}
-```
-以上信息摘自原书封面。"""
 
+'''
+Four fields by assumption: They are a hand-copied transcription of what
+the prompt asked the model for.
+
+That gap is the topic
+- the schema lives in prose, this tuple, and the docstrings below
+- no mechanism keeps the three in step
+
+The pydantic version replaces this tuple with a model definition,
+which is why it can be checked at all.
+'''
 REQUIRED_FIELDS = ("title", "author", "year", "publisher")
 
 
@@ -167,10 +165,6 @@ def main() -> None:
     except TypeError as error:
         print(type(error).__name__, "->", error, "(raised far from the response)")
     print()
-
-    print("Conclusion: without pydantic this file *is* the schema - the fields,")
-    print("the conversion and the error text live in hand-written code that")
-    print("nothing checks against the model's own description.")
 
 
 if __name__ == "__main__":
