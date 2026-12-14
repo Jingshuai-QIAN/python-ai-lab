@@ -1,0 +1,14 @@
+# Per-topic virtual environments
+.venv/
+venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Local credentials and editor state
+.env
+.vscode/
+.idea/
