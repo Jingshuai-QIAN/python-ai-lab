@@ -19,8 +19,7 @@ class Book(BaseModel):
     """One book as the prompt asks the model to return it.
 
     This model replaces `REQUIRED_FIELDS` and `normalize_book` from the manual
-    version: the field names, the types, and the conversion rule live here, and
-    `model_json_schema()` is what the prompt should be built from.
+    version: the field names, the types, and the conversion rule live here.
     """
 
     title: str
@@ -30,8 +29,22 @@ class Book(BaseModel):
 
 
 class StrictBook(Book):
-    """A Book that rejects unknown fields instead of ignoring them."""
+    """A Book that rejects unknown fields instead of ignoring them.
 
+    It subclasses Book, so it inherits the four fields and only tightens how
+    the model treats keys it does not declare.
+
+    model_config: the class-level configuration pydantic reads at validation
+        time; declared here, it applies to this subclass.
+    ConfigDict: a typed dict builder for that configuration, so misspelled
+        keys or invalid values can be caught before running.
+    extra: what to do with undeclared keys:
+        - "ignore" (default): drop them silently after validation.
+        - "allow": keep them, readable via `model_extra`.
+        - "forbid": raise a ValidationError naming the offending key.
+    """
+
+    # Reject undeclared keys so a misspelled field name fails loudly at validation.
     model_config = ConfigDict(extra="forbid")
 
 
@@ -44,6 +57,38 @@ def format_feedback(error: ValidationError) -> str:
     Returns:
         A message listing every failing field at once, suitable to append to
         the conversation before retrying.
+
+    Example:
+        Validating `{"title": "深度学习", "year": "2016 年"}` raises `error`,
+        a `ValidationError` whose `str()` is the multi-line report
+        `3 validation errors for Book ...`.
+
+        `error.errors()` turns that report into a list of dictionaries, one
+        per failing field:
+
+            [
+                {
+                    "type": "missing",
+                    "loc": ("author",),
+                    "msg": "Field required",
+                    "input": {"title": "深度学习", "year": "2016 年"},
+                    "url": "https://errors.pydantic.dev/2.14/v/missing",
+                },
+                {
+                    "type": "int_parsing",
+                    "loc": ("year",),
+                    "msg": "Input should be a valid integer, ...",
+                    "input": "2016 年",
+                    "url": "https://errors.pydantic.dev/2.14/v/int_parsing",
+                },
+                ...
+            ]
+
+        `item` is one dictionary from that list:
+            - `item["loc"]` is the tuple path to the field, `("author",)` here
+            and empty for a body-level error such as invalid JSON;
+            - `item["msg"]` is the reason written into the prompt;
+            - `item["type"]` is the short code for that kind of failure.
     """
     lines = []
     for item in error.errors():
