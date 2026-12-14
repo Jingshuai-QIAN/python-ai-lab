@@ -12,3 +12,7 @@ __pycache__/
 .env
 .vscode/
 .idea/
+
+# Private working notes, kept on disk only
+AGENTS.md
+tmp/
