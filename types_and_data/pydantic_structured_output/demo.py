@@ -1,0 +1,42 @@
+"""Run every script in `demo/` so the topic keeps one entry point.
+
+The scripts stay separate on purpose: `sample_responses.py` shows what the model
+actually returns, `parse_manually.py` shows the hand-written parsing that
+pydantic replaces. Keeping this file means `python demo.py` still works from the
+topic folder, which is the contract every topic folder in the repository
+promises.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+DEMO_DIR = Path(__file__).parent / "demo"
+SCRIPTS = ("sample_responses.py", "parse_manually.py")
+
+
+def main() -> None:
+    """Run each script in its own process, stopping at the first failure.
+
+    Raises:
+        subprocess.CalledProcessError: If a script exits non-zero, which
+            includes the failed `assert` inside it.
+    """
+
+    for name in SCRIPTS:
+        script = DEMO_DIR / name
+        # A listed script that is missing would otherwise fail as a confusing
+        # child-process error; fail here with the path instead.
+        assert script.is_file(), f"missing demo script: {script}"
+        print(f"\n########## demo/{name} ##########\n")
+        subprocess.run(
+            [sys.executable, "-B", str(script)],
+            check=True,
+            timeout=60,
+        )
+
+
+if __name__ == "__main__":
+    main()
