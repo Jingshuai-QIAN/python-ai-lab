@@ -12,15 +12,16 @@
 
 ```text
 python/
-├── README.md                          # 英文学习清单
-├── README.zh.md                       # 中文学习清单，条目与英文版一一对应
-├── requirements.txt                   # 所有专题共用的依赖，装一次就够
-└── types_and_data/                    # 分区文件夹，名称取自清单的分区标题
-    └── pydantic_structured_output/    # 一个清单项对应一个专题文件夹
-        ├── demo/                      # 该专题的脚本，一个文件讲一件事
-        │   ├── parse_manually.py      # 不用 pydantic 处理同一份响应
-        │   └── sample_responses.py    # 模型实际返回的样子
-        ├── demo.py                    # 唯一入口，依次运行上面的脚本
+├── README.md                           # 英文学习清单
+├── README.zh.md                        # 中文学习清单，条目与英文版一一对应
+├── requirements.txt                    # 所有专题共用的依赖，装一次就够
+└── types_and_data/                     # 分区文件夹，名称取自清单的分区标题
+    └── pydantic_structured_output/     # 一个清单项对应一个专题文件夹
+        ├── demo/                       # 该专题的脚本，一个文件讲一件事
+        │   ├── parse_manually.py       # 不用 pydantic 处理同一份响应
+        │   ├── parse_with_pydantic.py  # 用 BaseModel 处理同一份响应
+        │   └── sample_responses.py     # 模型实际返回的样子
+        ├── demo.py                     # 唯一入口，依次运行上面的脚本
         └── notes.md
 ```
 

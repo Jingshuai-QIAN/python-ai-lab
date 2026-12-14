@@ -2,7 +2,8 @@
 
 The scripts stay separate on purpose: `sample_responses.py` shows what the model
 actually returns, `parse_manually.py` shows the hand-written parsing that
-pydantic replaces. Keeping this file means `python demo.py` still works from the
+pydantic replaces, and `parse_with_pydantic.py` is the same response handled by
+a `BaseModel`. Keeping this file means `python demo.py` still works from the
 topic folder, which is the contract every topic folder in the repository
 promises.
 """
@@ -14,7 +15,7 @@ import sys
 from pathlib import Path
 
 DEMO_DIR = Path(__file__).parent / "demo"
-SCRIPTS = ("sample_responses.py", "parse_manually.py")
+SCRIPTS = ("sample_responses.py", "parse_manually.py", "parse_with_pydantic.py")
 
 
 def main() -> None:

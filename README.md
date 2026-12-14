@@ -12,15 +12,16 @@ A section folder mirrors a heading in the checklist below, and each folder insid
 
 ```text
 python/
-├── README.md                          # learning checklist, English
-├── README.zh.md                       # the same checklist in Chinese, entry for entry
-├── requirements.txt                   # dependencies shared by every topic, installed once
-└── types_and_data/                    # section folder, named after a checklist heading
-    └── pydantic_structured_output/    # one topic folder per checklist entry
-        ├── demo/                      # the scripts the topic runs, one idea per file
-        │   ├── parse_manually.py      # the same response handled without pydantic
-        │   └── sample_responses.py    # what the model actually returns
-        ├── demo.py                    # single entry point, runs every script above
+├── README.md                           # learning checklist, English
+├── README.zh.md                        # the same checklist in Chinese, entry for entry
+├── requirements.txt                    # dependencies shared by every topic, installed once
+└── types_and_data/                     # section folder, named after a checklist heading
+    └── pydantic_structured_output/     # one topic folder per checklist entry
+        ├── demo/                       # the scripts the topic runs, one idea per file
+        │   ├── parse_manually.py       # the same response handled without pydantic
+        │   ├── parse_with_pydantic.py  # the same response handled with a BaseModel
+        │   └── sample_responses.py     # what the model actually returns
+        ├── demo.py                     # single entry point, runs every script above
         └── notes.md
 ```
 
