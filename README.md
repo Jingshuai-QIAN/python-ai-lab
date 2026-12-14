@@ -4,7 +4,7 @@
 
 A personal learning repository for the Python techniques that AI application development actually requires.
 
-Each topic lives in its own folder: a small runnable `demo.py` and a written conclusion in `notes.md`.
+Each topic lives in its own folder under its section: a small runnable `demo.py` and a written conclusion in `notes.md`.
 
 ## Learning checklist
 
