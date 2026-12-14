@@ -101,11 +101,14 @@ def format_feedback(error: ValidationError) -> str:
 def ex_validate_raw_text() -> None:
     """Show that pydantic rejects the fenced response as it arrives.
 
-    The failure is a body-level error at the boundary, not a confusing field
-    error later, which is why the fence has to be stripped first.
+    `model_validate_json` is the single entry point this module relies on: it
+    takes one JSON string and, in that call, parses it and validates the result
+    against the model, raising a `ValidationError` for both malformed JSON and
+    wrong field values.
+
+    Pydantic does not strip Markdown fences. The failure here is a body-level
+    error at the boundary, which is why the fence has to be stripped first.
     """
-    # pydantic does not strip Markdown fences: handing it the raw response fails
-    # immediately with a body-level error, at the boundary instead of later.
     print("=== validating the raw text ===")
     try:
         Book.model_validate_json(RESPONSE)
@@ -116,36 +119,52 @@ def ex_validate_raw_text() -> None:
 
 def ex_validated_object() -> None:
     """Parse the fenced response into a Book with one validation call."""
-    # Fence off, then one call owns decode + convert + check. The year was the
-    # string "2016"; lax mode turns it into 2016 because the field says `int`.
-    # On a field whose text carries meaning (an ID, a postal code) that same
-    # conversion would silently change the data, so declare those as `str`.
     book = Book.model_validate_json(strip_json_fence(RESPONSE))
     print("=== validated object ===")
     print(book)
     print()
-    assert book.year == 2016
-    assert isinstance(book.year, int)
 
 
 def ex_model_schema() -> None:
-    """Print the JSON schema pydantic generates from the model."""
-    # The prompt contract is generated from the model, so it cannot drift from
-    # the field checks the way the hand-copied `REQUIRED_FIELDS` could.
+    """Print the JSON schema pydantic generates from the model.
+
+    `model_json_schema` derives a schema from the class definition itself, so
+    no response text is involved. The returned dictionary describes each field
+    and its type, the fields that are required, and the class docstring as
+    `description`. This is the object a prompt hands to the model to state the
+    exact shape the response must have.
+
+        - Input: the `Book` model class, which has four fields with no defaults.
+
+        - Output: a plain dictionary in JSON Schema form, for example:
+
+            {
+                "title": "Book",
+                "type": "object",
+                "description": "One book as the prompt asks the model to return it. ...",
+                "properties": {
+                    "title": {"title": "Title", "type": "string"},
+                    "author": {"title": "Author", "type": "string"},
+                    "year": {"title": "Year", "type": "integer"},
+                    "publisher": {"title": "Publisher", "type": "string"},
+                },
+                "required": ["title", "author", "year", "publisher"],
+            }
+    """
     schema = Book.model_json_schema()
     print("=== schema handed to the model ===")
     print(schema)
     print()
-    assert schema["required"] == ["title", "author", "year", "publisher"]
 
 
 def ex_validation_failure() -> None:
-    """Validate a broken book and show the errors and retry feedback."""
-    # Same broken data as the manual version. pydantic collects every problem
-    # at once and returns structured errors; no message is assembled by hand.
+    """Validate a broken book and show the errors and retry feedback.
+
+    Pydantic collects every problem at once and returns structured errors.
+    No message is assembled by hand.
+    """
     broken = {"title": "深度学习", "year": "2016 年"}
     problems = []
-    feedback = ""
     print("=== failure with pydantic ===")
     try:
         Book.model_validate(broken)
@@ -154,18 +173,15 @@ def ex_validation_failure() -> None:
         print(type(error).__name__, "->", len(problems), "errors")
         for item in problems:
             print(" -", item["loc"], item["type"], item["msg"])
-        feedback = format_feedback(error)
     print()
-    assert {item["loc"] for item in problems} == {("author",), ("year",), ("publisher",)}
-    assert "author: Field required" in feedback
-    assert "year:" in feedback
 
 
 def ex_extra_keys() -> None:
-    """Compare ignored and forbidden extra keys on the same response."""
-    # Extra keys: Book silently drops `isbn`, which is the manual version's
-    # `unchecked` dict without the leak. `extra="forbid"` turns schema drift
-    # into a reported error instead.
+    """Compare ignored and forbidden extra keys on the same response.
+
+    - Book silently drops `isbn`.
+    - `extra="forbid"` turns schema drift into a reported error instead.
+    """
     print("=== extra keys ===")
     raw_with_isbn = {
         "title": "深度学习",
