@@ -1,0 +1,229 @@
+# Pydantic：把 LLM 的字符串响应变成可靠对象
+
+模型返回的 JSON 看起来已经很像一个对象，但它到你手里时仍然只是一段 `str`。`json.loads` 能把这段文本变成字典，却不会替你把字段类型、必填项和取值范围检查一遍。于是问题变成：哪些检查应该收进一个模型定义，哪些事情 pydantic 也不管？
+
+下面所有输出和报错都来自 pydantic 2.14.4 的实测。先看手写解析的基线，再换成 `BaseModel`，然后顺着默认的 lax 校验、语义约束和边界把答案拼完整。
+
+## 模型返回的永远是一段字符串
+
+模型返回的响应往往长这样：
+
+````text
+```json
+{
+  "title": "深度学习",
+  "author": "Ian Goodfellow",
+  "year": "2016",
+  "publisher": "MIT Press"
+}
+```
+以上信息摘自原书封面。
+````
+
+这段文本看起来结构清晰，但它是 `str`，不是对象。想把它变成程序里可寻址、可校验的数据，不用 pydantic 时至少得手写四步。
+
+1. **剥 Markdown 围栏**：模型习惯把 JSON 包进代码围栏，再补一句说明。直接拿整段文本调 `json.loads`，得到的是 `JSONDecodeError -> Expecting value: line 1 column 1 (char 0)`，报错位置指向第一个反引号，而不是 JSON 本身。你得自己找出围栏起止位置再切片。
+2. **解码成字典**：`json.loads` 只保证文本是合法 JSON。模型把 `year` 写成 `"2016"`，解出来就是 `'2016'`，没有东西替你转成 `int`。
+3. **逐字段检查**：必填、类型、取值范围全要手写。手写版里有一份 `REQUIRED_FIELDS = ("title", "author", "year", "publisher")`，它是从提示词里抄过来的转录件，和提示词之间没有任何同步机制。提示词新加一个字段，代码不知情；代码删掉一个字段，模型照旧返回。
+4. **拼错误文本**：要一次列出所有问题，就得先收集再抛出。手写版校验 `{"title": "深度学习", "year": "2016 年"}` 时得到 `ValueError -> missing field: author; missing field: publisher; year is not a number: '2016 年'`；如果随手 `raise`，第一条错误就中断，调用方只能一次次试。
+
+最隐蔽的代价是漏检不报错。多余键 `isbn` 会原样留在字典里，没人拦；`raw["year"] + 1` 能一路跑到算术那一步才抛 `TypeError -> can only concatenate str (not "int") to str`，栈指向加法，而不是那份响应。
+
+## 一个 `BaseModel` 把契约收进一处
+
+换成 pydantic，先把四个字段声明成一个 `BaseModel`：
+
+```python
+from pydantic import BaseModel
+
+class Book(BaseModel):
+    """One book as the prompt asks the model to return it."""
+
+    title: str
+    author: str
+    year: int
+    publisher: str
+```
+
+`BaseModel` 是 pydantic 的数据模型基类，字段名和类型直接写在类里。它接手的不是全部四步：`model_validate_json` 接收 JSON 字符串，并在一次调用里解析、按模型校验；JSON 格式非法和字段值不对都会抛 `ValidationError`。但 pydantic 不剥 Markdown 围栏。把上面那段带围栏的响应原样交给它，第一个错误是 `json_invalid`，位置 `loc` 为空元组，消息是 `Invalid JSON: expected value at line 1 column 1`。所以围栏仍然得先剥掉，再调用 `Book.model_validate_json(...)`，得到：
+
+```text
+title='深度学习' author='Ian Goodfellow' year=2016 publisher='MIT Press'
+```
+
+手里已经有 Python 字典时用 `model_validate`，它不做 JSON 解析，只校验传进去的值。两者都返回模型实例，不符合模型时都抛 `ValidationError`。
+
+第 3 步的字段检查现在写在类里，提示词那一侧也能从同一个类拿到描述。`Book.model_json_schema()` 不接触任何响应文本，直接从类定义生成一个 JSON Schema 字典，这里展开排版后是：
+
+```json
+{
+  "title": "Book",
+  "type": "object",
+  "description": "One book as the prompt asks the model to return it.",
+  "properties": {
+    "title": {"title": "Title", "type": "string"},
+    "author": {"title": "Author", "type": "string"},
+    "year": {"title": "Year", "type": "integer"},
+    "publisher": {"title": "Publisher", "type": "string"}
+  },
+  "required": ["title", "author", "year", "publisher"]
+}
+```
+
+类的 docstring 会成为 `description`，字段名、类型和 `required` 列表都从类定义推导出来。提示词要求什么形状、校验器按什么规则检查，现在指向同一处定义。
+
+第 4 步的错误文本也不再手拼。校验 `{"title": "深度学习", "year": "2016 年"}` 时，pydantic 一次收集全部问题，抛出 3 个错误：
+
+```text
+ValidationError -> 3 errors
+ - ('author',) missing Field required
+ - ('year',) int_parsing Input should be a valid integer, unable to parse string as an integer
+ - ('publisher',) missing Field required
+```
+
+`error.errors()` 返回结构化的字典列表，每个未通过字段一条。每条里 `loc` 是指向字段的元组路径，`type` 是失败短代码，`msg` 是原因。把这些条目整理一下，就能得到回喂模型的重试文本：
+
+```text
+The previous response failed validation. Fix these fields:
+- author: Field required
+- year: Input should be a valid integer, unable to parse string as an integer
+- publisher: Field required
+```
+
+如果是非法 JSON 这类响应体级别的错误，`loc` 是空元组，整理时落到 `body`。没有任何消息需要手工拼出来。
+
+## 字段什么时候可以省略：看默认值，不看 `Optional`
+
+第 2 节的 schema 里 `required` 列了四个字段，它到底怎么定的？先看一个常见误解。`Optional[X]` 只是类型标注，表示值可以是 `X` 或 `None`，等价于 `Union[X, None]`，Python 3.10+ 也能写成 `X | None`。它只管类型层，不管字段能不能从输入里整个省略。
+
+字段能否省略由默认值决定。实测 `subtitle: Optional[str]` 与 `note: Optional[str] = None`：
+
+| 输入 | 结果 |
+| --- | --- |
+| `subtitle=None` | `subtitle=None, note=None` |
+| 省略 `subtitle` | `rejected (missing)` |
+| 省略 `note` | `subtitle='副标题', note=None` |
+| `note=None` | `subtitle='副标题', note=None` |
+
+`Optional[str]` 没写默认值，所以仍然必填，省略时报 `missing`，消息是 `Field required`；只有显式写了 `= None` 的 `note` 才能省略。官方迁移指南把这条标为 v1 到 v2 的破坏性变化：v1 里 `Optional[X]` 曾被当作隐含默认 `None`，v2 改回无默认即必填。
+
+推论有两条。第一，要允许省略就显式给默认值。第二，只想允许省略、并不想接受 `None` 时，不要加 `Optional`。实测 `note: str = ""` 省略时取 `''`，传 `None` 报 `string_type`；改成 `note: Optional[str] = ""` 后，传 `None` 会被校验放行，字段值变成 `None`，调用方还以为自己拿到的是字符串。
+
+默认值还分固定值和工厂。`default` 给的是固定值；`default_factory` 接收一个无参函数，字段省略时才调用它生成默认值，显式传入则不调用。
+
+```python
+import datetime
+import uuid
+
+from pydantic import BaseModel, Field
+
+class Tags(BaseModel):
+    tags: list[str] = Field(default_factory=list)
+    ident: str = Field(default_factory=lambda: uuid.uuid4().hex)
+    stamp: str = Field(default_factory=lambda: datetime.datetime.now().isoformat())
+```
+
+实测两个实例拿到的是各自的新列表和新 ID。工厂适合默认值必须在构造时生成的场景：空列表、空字典、`uuid4` 新 ID、当前时间。有默认值或工厂的字段不会出现在 schema 的 `required` 里，这正是第 2 节 `required` 列表的来源。
+
+## 校验器到底会收下什么：默认 lax 模式
+
+schema 里 `year` 明明写的是 `{"title": "Year", "type": "integer"}`，为什么 JSON 里写 `"year": "2016"` 也能通过？因为 pydantic 2.x 默认 `strict=False`，也就是 lax 模式；校验器会为每种目标类型维护一张转换表，先收同类型输入，再查表尝试转换，所以宽松校验其实发生在接收端。
+
+`year: int` 的实测结果：
+
+| 输入 | 结果 |
+| --- | --- |
+| `'2016'` | `2016` |
+| `' 12 '` | `12` |
+| `'+12'` | `12` |
+| `'1_2'` | `12` |
+| `'2016.0'` | `2016` |
+| `2016.0` | `2016` |
+| `'007'` | `7` |
+| `2016.5` | `rejected (int_from_float)` |
+| `'2016.5'` | `rejected (int_parsing)` |
+| `'2016 年'` | `rejected (int_parsing)` |
+| `'二〇一六'` | `rejected (int_parsing)` |
+| `True` | `1` |
+| `None` | `rejected (int_type)` |
+| `[1]` | `rejected (int_type)` |
+
+十进制字面量允许首尾空白、`+` 号和下划线分组；浮点只在“小数部分为零”的写法上通过，需要截断的不收。`True` 通过是因为 `bool` 是 `int` 的子类。
+
+另外两张表按类型各写一份。`bool` 字段接收 `'true'`、`'false'`、`'yes'`、`'no'`、`'on'`、`'off'`、`'1'`、`'0'` 以及整数 `0`、`1`，但拒绝 `2` 和 `'2'`，报 `bool_parsing`。`str` 字段收 `'x'`、也收 `bytes`（按 UTF-8 解码成 `'bytes'`），收到 `123` 或 `True` 报 `string_type`。所以“数字被写成字符串”会被宽容，“字符串字段收到数字”不会。
+
+这里要分清两件事：schema 和 lax 管的是不同问题。schema 要求模型写 JSON 数字，校验器却愿意收下 JSON 字符串。实测把 `{"title": "深度学习", "author": "Ian Goodfellow", "year": "2016", "publisher": "MIT Press"}` 交给 `Book.model_validate_json`，结果 `year=2016`，没有报错。看 schema 推不出某份响应会不会报错。
+
+宽容的代价是静默改值。在 `Book` 里，`title`、`author`、`publisher` 都是 `str`，传 `123` 会报 `string_type`，位置分别是 `('title',)`、`('author',)`、`('publisher',)`；唯一会被静默转换的是 `year: int`：
+
+```python
+Book.model_validate({**raw, "year": True})   # year=1
+Book.model_validate({**raw, "year": "007"})  # year=7
+```
+
+`True` 变成 `1`，`'007'` 变成 `7`，原始写法不留痕迹。两者都通过了类型层，却没有一个是合理年份。
+
+## 类型通过之后：语义层与 strict
+
+`True` 和 `'007'` 都通过了，打开 strict 是不是就安全了？还是得把类型层和语义层分开看。类型层问“这个值能不能转成目标类型”，语义层问“这个值是不是业务上说得通”。
+
+语义层靠字段约束。给 `year` 加上 `Field(ge=1000, le=2100)` 后，实测结果：
+
+```text
+bounded year=True -> rejected (greater_than_equal)
+bounded year='007' -> rejected (greater_than_equal)
+bounded year='2016' -> 2016
+bounded year=2016 -> 2016
+```
+
+`True` 先被 lax 转成 `1`，`'007'` 先被转成 `7`，然后都因为小于 1000 被 `greater_than_equal` 拦下；合法的 `'2016'` 照样通过。约束检查的是转换之后的值。
+
+标识符字段是另一类问题。`id: int` 会把 `'007'` 压成 `7`，和原始响应不再一一对应，也不留痕：
+
+| 声明 | 输入 `'007'` | 输入 `'978-7'` | 输入 `7` |
+| --- | --- | --- | --- |
+| `id: int` | `7` | 不适用 | `7` |
+| `id: str` | `'007'` | `'978-7'` | `rejected (string_type)` |
+| `id: int = Field(strict=True)` | `rejected (int_type)` | 不适用 | `7` |
+
+带前导零、连字符的标识符应该声明成 `str`：它能原样收下 `'007'` 和 `'978-7'`，而 pydantic 不把整数转成字符串，收到 `7` 会报 `string_type`。`Field(strict=True)` 替代不了 `str`——它只是把静默改值变成拒绝，并没有让 `'007'` 有地方可去。只有值域本来就是纯数字、前导零无意义的标识（比如自增主键）才适合用 strict 模式的 `int`。
+
+strict 一共能在三处打开：模型级 `ConfigDict(strict=True)`、字段级 `Field(strict=True)`、单次调用 `model_validate(..., strict=True)`。实测这三种方式对 `year="2016"` 都报 `int_type`。
+
+但 strict 只收紧类型层，不提供语义校验。把 `year: int = Field(strict=True, ge=1000, le=2100)` 放在一起，`'2016'` 报 `int_type`，`999` 报 `greater_than_equal`：一个被类型层拦，一个被语义层拦。两层各自负责自己的问题。
+
+## 边界：多出来的键，以及什么时候不用 Pydantic
+
+模型多返回一个 `isbn` 怎么办？默认配置 `extra="ignore"` 会静默丢弃它。实测：
+
+```python
+raw_with_isbn = {
+    "title": "深度学习",
+    "author": "Ian Goodfellow",
+    "year": 2016,
+    "publisher": "MIT Press",
+    "isbn": "978-7",
+}
+loose = Book.model_validate(raw_with_isbn)
+```
+
+`loose` 里没有 `isbn` 属性。把模型改成 `model_config = ConfigDict(extra="forbid")` 后，同一份输入会抛 `ValidationError`，错误定位 `('isbn',)`，类型 `extra_forbidden`。只有“字段拼错必须立刻失败”时，`forbid` 才值得打开；否则模型多写一个无害字段就让整份响应失败，未必划算。
+
+再往前退一步：所有数据都值得写一个 pydantic 模型吗？不一定。看 `dataclass` 的对照：
+
+```python
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Book:
+    title: str
+    author: str
+    year: int
+    publisher: str
+```
+
+数据由代码里的字面量直接构造时，`dataclass` 足够：`Book(title="Python 编程", author="Mark Lutz", year=2016, publisher="O'Reilly Media")` 的 `year` 在调用处就是 `int`，`year + 1` 得到 `2017`，不需要运行时校验层。但把同一形状送过文本边界，问题立刻回来：`json.loads` 解出的 `year` 是 `'2016'`，`Book(**raw)` 静默收下，打印出来 `year='2016'`，再加 `1` 就得到 `TypeError -> can only concatenate str (not "int") to str`。
+
+判断数据可不可信，可以看四条：来源是你自己控制的代码（同仓库、同进程构造）；不跨序列化边界，没有“文本或字节解码成对象”这一步；生产方和消费方在同一次改动里演进，开发期由类型检查器把关；违反契约会在编写或提交时暴露。只要有一条不满足——用户输入、外部 API、数据库读出、配置文件、环境变量、LLM 输出都算——即使名义上是内部数据，也按不可信处理，这时就该上 pydantic。
+
+回到开头那个单点：Pydantic 把“提示词要求什么形状”和“收到后按什么规则校验”收进同一个模型类，并把失败变成结构化错误。但它只守文本到对象这道边界。剥 Markdown 围栏、判断 2016 是不是一个合理的年份、决定这层数据值不值得写模型，仍然由你决定。
