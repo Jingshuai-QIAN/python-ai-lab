@@ -13,7 +13,41 @@ and close with the three strict switches and the separate semantic layer.
 Run with `python lax_validation.py`.
 """
 
+import unicodedata
+from collections.abc import Sequence
+
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+
+def display_width(text: str) -> int:
+    """Count terminal columns, so wide CJK characters still align."""
+    return sum(
+        2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+        for char in text
+    )
+
+
+def row_width(rows: Sequence[tuple[str, str]]) -> int:
+    """Return the widest label in a block of `label -> outcome` rows."""
+    return max(display_width(label) for label, _ in rows)
+
+
+def print_rows(
+    rows: Sequence[tuple[str, str]],
+    width: int | None = None,
+) -> None:
+    """Print `label -> outcome` rows with every arrow in one column.
+
+    Args:
+        rows: Label and outcome pairs in display order.
+        width: Column width shared with other blocks; defaults to the widest
+            label in `rows`.
+    """
+    if width is None:
+        width = row_width(rows)
+    for label, outcome in rows:
+        padding = " " * (width - display_width(label))
+        print(f"{padding}{label} -> {outcome}")
 
 
 class Book(BaseModel):
@@ -44,7 +78,7 @@ class NameBox(BaseModel):
 
 
 class StrictModelBook(BaseModel):
-    """Strict switched on for the whole model via `ConfigDict(strict=True)`."""
+    """Strict mode switched on for the whole model via `ConfigDict(strict=True)`."""
 
     model_config = ConfigDict(strict=True)
 
@@ -52,7 +86,7 @@ class StrictModelBook(BaseModel):
 
 
 class StrictFieldBook(BaseModel):
-    """Strict switched on for one field via `Field(strict=True)`."""
+    """Strict mode switched on for one field via `Field(strict=True)`."""
 
     year: int = Field(strict=True)
 
@@ -112,13 +146,15 @@ def ex_int_conversion_table() -> None:
         None,
         [1],
     ]
+    rows = []
     for raw in inputs:
         try:
             year = YearBox(year=raw).year
         except ValidationError as error:
-            print(f"{raw!r:>12} -> rejected ({error.errors()[0]['type']})")
+            rows.append((repr(raw), f"rejected ({error.errors()[0]['type']})"))
         else:
-            print(f"{raw!r:>12} -> {year!r}")
+            rows.append((repr(raw), repr(year)))
+    print_rows(rows)
     print()
 
 
@@ -129,13 +165,15 @@ def ex_bool_conversion_table() -> None:
     false; an integer outside {0, 1} has no entry.
     """
     print("=== bool conversion table ===")
+    rows = []
     for raw in ["true", "false", "yes", "no", "on", "off", "1", "0", 0, 1, 2, "2"]:
         try:
             flag = FlagBox(flag=raw).flag
         except ValidationError as error:
-            print(f"{raw!r:>8} -> rejected ({error.errors()[0]['type']})")
+            rows.append((repr(raw), f"rejected ({error.errors()[0]['type']})"))
         else:
-            print(f"{raw!r:>8} -> {flag!r}")
+            rows.append((repr(raw), repr(flag)))
+    print_rows(rows)
     print()
 
 
@@ -147,13 +185,15 @@ def ex_str_conversion_table() -> None:
     with `string_type`.
     """
     print("=== str conversion table ===")
+    rows = []
     for raw in ["x", b"bytes", 123, True]:
         try:
             name = NameBox(name=raw).name
         except ValidationError as error:
-            print(f"{raw!r:>12} -> rejected ({error.errors()[0]['type']})")
+            rows.append((repr(raw), f"rejected ({error.errors()[0]['type']})"))
         else:
-            print(f"{raw!r:>12} -> {name!r} ({type(name).__name__})")
+            rows.append((repr(raw), f"{name!r} ({type(name).__name__})"))
+    print_rows(rows)
     print()
 
 
@@ -166,13 +206,16 @@ def ex_schema_vs_lax() -> None:
     tell you whether a response will validate.
     """
     print("=== schema vs lax validation ===")
-    print("schema for `year`:", Book.model_json_schema()["properties"]["year"])
     payload = (
         '{"title": "深度学习", "author": "Ian Goodfellow",'
         ' "year": "2016", "publisher": "MIT Press"}'
     )
     book = Book.model_validate_json(payload)
-    print("validated from JSON with year as string:", book)
+    rows = [
+        ("schema for `year`", str(Book.model_json_schema()["properties"]["year"])),
+        ('validated JSON year="2016"', str(book)),
+    ]
+    print_rows(rows)
     print()
 
 
@@ -191,16 +234,22 @@ def ex_silent_conversion_cost() -> None:
         "author": "Ian Goodfellow",
         "publisher": "MIT Press",
     }
+    rows = []
     for raw_year in [True, "007"]:
         book = Book.model_validate({**raw, "year": raw_year})
-        print(f"year={raw_year!r} -> {book.year!r}")
+        rows.append((f"year={raw_year!r}", repr(book.year)))
 
     for field in ("title", "author", "publisher"):
         try:
             Book.model_validate({**raw, "year": 2016, field: 123})
         except ValidationError as error:
             detail = error.errors()[0]
-            print(f"{field}=123 -> rejected ({detail['type']}, loc={detail['loc']})")
+            rows.append(
+                (f"{field}=123", f"rejected ({detail['type']}, loc={detail['loc']})")
+            )
+        else:
+            rows.append((f"{field}=123", "accepted"))
+    print_rows(rows)
     print()
 
 
@@ -220,13 +269,15 @@ def ex_strict_switches() -> None:
             lambda: YearBox.model_validate({"year": "2016"}, strict=True),
         ),
     )
+    rows = []
     for label, run_check in checks:
         try:
             result = run_check()
         except ValidationError as error:
-            print(f"{label}: rejected ({error.errors()[0]['type']})")
+            rows.append((label, f"rejected ({error.errors()[0]['type']})"))
         else:
-            print(f"{label}: accepted -> {result}")
+            rows.append((label, str(result)))
+    print_rows(rows)
     print()
 
 
@@ -240,29 +291,33 @@ def ex_type_layer_vs_semantic_layer() -> None:
     not by itself judge whether 2016 is a reasonable year.
     """
     print("=== type layer vs semantic layer ===")
+    rows = []
     for raw in [True, "007", "2016", 2016]:
         try:
             year = BoundedYearBook(year=raw).year
         except ValidationError as error:
-            print(f"bounded year={raw!r} -> rejected ({error.errors()[0]['type']})")
+            rows.append(
+                (
+                    f"bounded year={raw!r}",
+                    f"rejected ({error.errors()[0]['type']})",
+                )
+            )
         else:
-            print(f"bounded year={raw!r} -> {year!r}")
+            rows.append((f"bounded year={raw!r}", repr(year)))
 
-    try:
-        StrictBoundedYearBook(year="2016")
-    except ValidationError as error:
-        print("strict bounded year='2016' -> rejected "
-              f"({error.errors()[0]['type']})")
-    else:
-        print("strict bounded year='2016' -> accepted")
-
-    try:
-        StrictBoundedYearBook(year=999)
-    except ValidationError as error:
-        print("strict bounded year=999 -> rejected "
-              f"({error.errors()[0]['type']})")
-    else:
-        print("strict bounded year=999 -> accepted")
+    for raw in ["2016", 999]:
+        try:
+            year = StrictBoundedYearBook(year=raw).year
+        except ValidationError as error:
+            rows.append(
+                (
+                    f"strict bounded year={raw!r}",
+                    f"rejected ({error.errors()[0]['type']})",
+                )
+            )
+        else:
+            rows.append((f"strict bounded year={raw!r}", repr(year)))
+    print_rows(rows)
     print()
 
 
@@ -278,27 +333,41 @@ def ex_identifier_fields() -> None:
     meaningful leading zeros, such as an auto-increment primary key.
     """
     print("=== identifier fields ===")
-    print("id: int")
-    print("  '007' ->", repr(IntId(id="007").id))
-    print("  7 ->", repr(IntId(id=7).id))
+    blocks: list[tuple[str, list[tuple[str, str]]]] = []
 
-    print("id: str")
+    int_rows = [
+        (f"  {raw_id!r}", repr(IntId(id=raw_id).id)) for raw_id in ["007", 7]
+    ]
+    blocks.append(("id: int", int_rows))
+
+    str_rows = []
     for raw_id in ["007", "978-7", 7]:
         try:
             stored = StrId(id=raw_id).id
         except ValidationError as error:
-            print(f"  {raw_id!r:>8} -> rejected ({error.errors()[0]['type']})")
+            str_rows.append(
+                (f"  {raw_id!r}", f"rejected ({error.errors()[0]['type']})")
+            )
         else:
-            print(f"  {raw_id!r:>8} -> {stored!r}")
+            str_rows.append((f"  {raw_id!r}", repr(stored)))
+    blocks.append(("id: str", str_rows))
 
-    print("id: int = Field(strict=True)")
+    strict_rows = []
     for raw_id in ["007", 7]:
         try:
             stored = StrictIntId(id=raw_id).id
         except ValidationError as error:
-            print(f"  {raw_id!r:>8} -> rejected ({error.errors()[0]['type']})")
+            strict_rows.append(
+                (f"  {raw_id!r}", f"rejected ({error.errors()[0]['type']})")
+            )
         else:
-            print(f"  {raw_id!r:>8} -> {stored!r}")
+            strict_rows.append((f"  {raw_id!r}", repr(stored)))
+    blocks.append(("id: int = Field(strict=True)", strict_rows))
+
+    width = max(row_width(rows) for _, rows in blocks)
+    for header, rows in blocks:
+        print(header)
+        print_rows(rows, width)
     print()
 
 

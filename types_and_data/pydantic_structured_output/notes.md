@@ -52,6 +52,8 @@ pydantic 2.x 默认 `strict=False`，即 lax 模式。校验器为每种目标�
 
 转换表按类型各写一份。`bool` 字段接收 `"true"`、`"false"`、`"yes"`、`"no"`、`"on"`、`"off"`、`"1"`、`"0"` 和整数 `0`、`1`，但拒绝 `2` 和 `"2"`。`str` 字段只接收 `str` 和 `bytes`，`123`、`True` 都报错。所以“数字被写成字符串”被宽容，“字符串字段收到数字”不会。
 
+`str` 转换表里 `b"bytes"` 这个输入的前缀 `b` 是字节串字面量标记，表示类型是 `bytes` 而不是 `str`：它保存原始字节（字面量只能写 ASCII 字符），`len(b"bytes")` 是 5，取下标得到整数 `98`（`b` 的 ASCII 码），`repr` 出来同样带 `b` 前缀。要验证的是 `bytes → str` 这条转换：pydantic 按 UTF-8 解码，字段值变成 `'bytes'`、类型变成 `str`，证明传进去的不是字符串也照样被收下。注意区分几种前缀：`b"x"` 是 `bytes`，`r"x"` 只是关闭转义、类型仍是 `str`（可组合成 `rb"x"`），`f"x"` 是格式化字符串且不能与 `b` 同用。
+
 关闭方式有三档：模型级 `ConfigDict(strict=True)`、字段级 `Field(strict=True)`、单次调用 `model_validate(..., strict=True)`；strict 下 `"2016"` 报 `int_type`。
 
 `Book` 里 `title`、`author`、`publisher` 是 `str`，收到数字或布尔值就报错；唯一会被静默转换的是 `year: int`。后两种写法都是隐患：输入本身就不是合理年份，lax 只按 `int` 的可转换性放行，转换出来的 `1` 和 `7` 它不管语义。
