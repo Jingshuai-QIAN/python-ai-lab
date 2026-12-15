@@ -98,7 +98,85 @@ Pydantic v1 曾让 `Optional[X]` 隐含默认 `None`，v2 改回无默认值即�
 | 字段约束怎么写 | Models / Fields | `Field`, `gt`, `min_length` |
 | 校验错误的结构 | Errors | `ValidationError.errors()` |
 | 给模型看的 schema | JSON Schema | `model_json_schema` |
-| 直接解析非 JSON 文本 | Models | `model_validate_json` |
+| 直接解析 JSON 文本并校验 | Models | `model_validate_json` |
+
+### `ValidationError.errors()`
+
+把校验错误变成要求模型改正的提示文本。
+
+- 参数 `error`：为一次模型响应抛出的校验错误。
+- 返回：一条一次性列出所有未通过字段的消息，适合在重试前追加到对话里。
+
+示例：校验 `{"title": "深度学习", "year": "2016 年"}` 会抛出 `error`，即一个 `ValidationError`，它的 `str()` 是多行报告 `3 validation errors for Book ...`。
+
+`error.errors()` 把那份报告变成一个字典列表，每个未通过的字段一个：
+
+```python
+[
+    {
+        "type": "missing",
+        "loc": ("author",),
+        "msg": "Field required",
+        "input": {"title": "深度学习", "year": "2016 年"},
+        "url": "https://errors.pydantic.dev/2.14/v/missing",
+    },
+    {
+        "type": "int_parsing",
+        "loc": ("year",),
+        "msg": "Input should be a valid integer, ...",
+        "input": "2016 年",
+        "url": "https://errors.pydantic.dev/2.14/v/int_parsing",
+    },
+    ...
+]
+```
+
+`item` 是那个列表中的一个字典：
+
+- `item["loc"]` 是指向字段的元组路径，这里为 `("author",)`，遇到非法 JSON 这类响应体级别的错误时为空；
+- `item["msg"]` 是要写进提示词的失败原因；
+- `item["type"]` 是那类失败的短代码。
+
+pydantic 一次性收集所有问题并返回结构化的错误，没有任何消息是手工拼出来的。
+
+### `model_json_schema`
+
+打印 pydantic 从模型生成的 JSON schema。
+
+`model_json_schema` 从类定义本身推导出 schema，不涉及任何响应文本。返回的字典描述每个字段及其类型、哪些字段必填，并把类的 docstring 作为 `description`。这就是提示词交给模型、用来规定响应必须具有的确切形状的对象。
+
+- 输入：`Book` 模型类，它有四个没有默认值的字段。
+- 输出：一个 JSON Schema 形式的普通字典，例如：
+
+```json
+{
+    "title": "Book",
+    "type": "object",
+    "description": "One book as the prompt asks the model to return it. ...",
+    "properties": {
+        "title": {"title": "Title", "type": "string"},
+        "author": {"title": "Author", "type": "string"},
+        "year": {"title": "Year", "type": "integer"},
+        "publisher": {"title": "Publisher", "type": "string"},
+    },
+    "required": ["title", "author", "year", "publisher"],
+}
+```
+
+### `model_validate_json`
+
+展示 pydantic 拒绝原样到达的带围栏响应。
+
+`model_validate_json` 是这个模块依赖的唯一入口：它接收一个 JSON 字符串，并在这一次调用里解析它、把结果按模型校验，JSON 格式非法和字段值不对都会抛出 `ValidationError`。
+
+pydantic 不剥 Markdown 围栏。这里的失败是边界上的一次响应体级错误，这就是围栏必须先剥掉的原因。
+
+文档（Models / Validating data、JSON / Json Parsing）同样只写“按 JSON 字符串或 `bytes` 校验”，不接受非 JSON 文本。实测（本环境 pydantic 2.8.2）：带围栏的 JSON、Python 字面量的单引号字典、纯文字、合法 JSON 后多出的尾随字符都报 `json_invalid`，只有严格合法的 JSON 文本通过。
+
+`model_validate` 校验你手里已有的 Python 值，比如代码里构造的字典（这里是 `raw_with_isbn`）；它不做 JSON 解析。相比之下，`model_validate_json` 接收 JSON 字符串、解析它，并在一次调用里校验结果。两者都返回模型实例，数据不符合模型时抛出 `ValidationError`。
+
+- 输入：`{"title": "深度学习", "author": "Ian Goodfellow", "year": 2016, "publisher": "MIT Press", "isbn": "978-7"}`
+- 输出：`Book(title='深度学习', author='Ian Goodfellow', year=2016, publisher='MIT Press')`，`isbn` 被丢弃；`StrictBook` 则抛出指名 `isbn` 的 `ValidationError`。
 
 ## 环境
 
