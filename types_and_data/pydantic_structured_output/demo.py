@@ -4,8 +4,9 @@ The scripts stay separate on purpose: `sample_responses.py` shows what the model
 actually returns, `parse_manually.py` shows the hand-written parsing that
 pydantic replaces, `parse_with_pydantic.py` is the same response handled by
 a `BaseModel`, `internal_dataclass.py` is the trusted-source case where a
-`dataclass` is enough, and `lax_validation.py` walks through the default lax
-conversion tables and strict switches. Keeping this file means `python demo.py`
+`dataclass` is enough, `lax_validation.py` walks through the default lax
+conversion tables and strict switches, and `optional_fields.py` separates
+`Optional[X]` from a field that may be omitted. Keeping this file means `python demo.py`
 still works from the topic folder, which is the contract every topic folder in
 the repository promises.
 """
@@ -23,6 +24,7 @@ SCRIPTS = (
     "parse_with_pydantic.py",
     "internal_dataclass.py",
     "lax_validation.py",
+    "optional_fields.py",
 )
 
 
