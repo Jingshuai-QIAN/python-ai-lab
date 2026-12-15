@@ -76,6 +76,19 @@ Book(year="007")    # year=7，前导零丢失，也不是合理年份
     - `Field(strict=True)` 不能替代 `str`：实测 `int = Field(strict=True)` 收到 `"007"` 报 `int_type`，它只是把静默改值变成拒绝，并没有让 `"007"` 有地方可去。
     - 只有值域本来就是纯数字、前导零无意义的标识（如自增主键）才适合用 strict 模式的 `int`。开启 strict 只收紧类型层，不提供语义校验；`year` 收到 `"2016"` 会报 `int_type`，语义仍得靠 `Field` 约束。
 
+## `Optional[X]` 与字段缺失
+
+`Optional[X]` 是 `typing` 的类型标注，只表达“值可以是 `X` 或 `None`”，等价于 `Union[X, None]`，Python 3.10+ 可简写为 `X | None`。它管的是类型层，不管字段能不能从输入里整个省略。
+
+字段能否省略由默认值决定，Pydantic 2.14.4 实测：
+
+| 声明 | 不传 | 传 `None` |
+| --- | --- | --- |
+| `subtitle: Optional[str]` | 报错 `missing`（`Field required`） | 通过，值为 `None` |
+| `note: Optional[str] = None` | 通过，取默认值 `None` | 通过 |
+
+Pydantic v1 曾让 `Optional[X]` 隐含默认 `None`，v2 改回无默认值即必填，两者最容易混成同一个概念。推论有两条：要允许省略就显式写 `= None`；只想允许省略、并不想接受 `None` 的值（如默认空串的 `note: str = ""`）就不要加 `Optional`，否则传 `None` 会被校验放行，字段值变成 `None`。
+
 ## 文档回查索引
 
 只读 Models、Fields、JSON Schema 三节，约 30 分钟；其余按关键词回查。
