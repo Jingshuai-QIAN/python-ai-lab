@@ -19,6 +19,7 @@ python/
     └── pydantic_structured_output/     # one topic folder per checklist entry
         ├── demo/                       # the scripts the topic runs, one idea per file
         │   ├── internal_dataclass.py   # trusted-source case where a dataclass is enough
+        │   ├── lax_validation.py       # default lax mode: conversions, limits, strict switches
         │   ├── parse_manually.py       # the same response handled without pydantic
         │   ├── parse_with_pydantic.py  # the same response handled with a BaseModel
         │   └── sample_responses.py     # what the model actually returns

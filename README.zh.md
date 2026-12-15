@@ -19,6 +19,7 @@ python/
     └── pydantic_structured_output/     # 一个清单项对应一个专题文件夹
         ├── demo/                       # 该专题的脚本，一个文件讲一件事
         │   ├── internal_dataclass.py   # 可信来源下 dataclass 就够
+        │   ├── lax_validation.py       # 默认 lax 模式：转换表、语义边界与 strict 开关
         │   ├── parse_manually.py       # 不用 pydantic 处理同一份响应
         │   ├── parse_with_pydantic.py  # 用 BaseModel 处理同一份响应
         │   └── sample_responses.py     # 模型实际返回的样子
