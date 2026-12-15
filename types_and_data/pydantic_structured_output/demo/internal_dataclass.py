@@ -15,12 +15,11 @@ from dataclasses import dataclass
 from sample_responses import CLEAN_RESPONSE
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True)  # frozen=True: read-only
 class Book:
     """One book built from data this program already owns.
 
-    A dataclass generates `__init__` and `__repr__` from the annotations but
-    performs no runtime validation: `Book(year="2016")` would be accepted.
+    A dataclass performs no runtime validation: `Book(year="2016")` would be accepted.
     That is acceptable here only because every caller in this file passes
     typed literals, which static type checkers verify before the program runs.
 
