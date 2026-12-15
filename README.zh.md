@@ -18,6 +18,7 @@ python/
 └── types_and_data/                     # 分区文件夹，名称取自清单的分区标题
     └── pydantic_structured_output/     # 一个清单项对应一个专题文件夹
         ├── demo/                       # 该专题的脚本，一个文件讲一件事
+        │   ├── internal_dataclass.py   # 可信来源下 dataclass 就够
         │   ├── parse_manually.py       # 不用 pydantic 处理同一份响应
         │   ├── parse_with_pydantic.py  # 用 BaseModel 处理同一份响应
         │   └── sample_responses.py     # 模型实际返回的样子
