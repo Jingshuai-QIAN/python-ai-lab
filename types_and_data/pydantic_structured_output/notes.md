@@ -100,6 +100,48 @@ Pydantic v1 曾让 `Optional[X]` 隐含默认 `None`，v2 改回无默认值即�
 | 给模型看的 schema | JSON Schema | `model_json_schema` |
 | 直接解析 JSON 文本并校验 | Models | `model_validate_json` |
 
+### `Field`
+
+给单个字段加约束、默认值等配置：`strict=True` 只对该字段关闭 lax 转换，`default` 给固定默认值，`default_factory` 给省略时调用的无参函数，两者都让字段可以省略。用法是把它写在字段类型后面、充当默认值。
+
+最常用的限定取值参数：
+
+| 参数名 | 含义 |
+| --- | --- |
+| `gt` | 严格大于，`>` |
+| `ge` | 大于等于，`>=` |
+| `lt` | 严格小于，`<` |
+| `le` | 小于等于，`<=` |
+| `multiple_of` | 必须是该数的整数倍 |
+| `min_length` | 字符串、列表、字典的最小长度 |
+| `max_length` | 字符串、列表、字典的最大长度 |
+| `pattern` | 字符串必须匹配该正则 |
+
+```python
+from pydantic import BaseModel, Field
+
+class Book(BaseModel):
+    year    : int       = Field(ge=1000, le=2100)      # 1000 <= year <= 2100，含边界
+    edition : int       = Field(strict=True)           # 只对该字段关闭 lax 转换
+    copies  : int       = Field(multiple_of=10)        # 必须是 10 的整数倍
+    isbn    : str       = Field(pattern=r"^\d{13}$")   # 13 位数字
+    subtitle: str       = Field(default="")            # 省略该字段时取空串 ""
+    tags    : list[str] = Field(default_factory=list)  # 省略时调用 list() 新建空列表
+```
+
+### `default_factory`
+
+`default` 给的是固定值；`default_factory` 接收的是无参函数本身，字段省略时才调用它生成默认值，显式传入则不调用。
+
+```python
+Book(year=2016, edition=2)              # 省略 tags -> 调用 list() -> []
+Book(year=2016, edition=2, tags=["a"])  # 显式传入 -> 直接用 ["a"]
+```
+
+- 用于默认值必须在构造时生成、写不成常量的场景：`list`、`dict` 生成空容器，`uuid4` 生成新 ID，`lambda: datetime.now().isoformat()` 生成当前时间。
+- 空容器习惯写 `default_factory=list`，而不是 `default=[]`：语义上明确是“每次新建”。pydantic 2.14.4 实测会为每个实例复制 `default=[]`（`a.tags is b.tags` 为 `False`），不存在多实例共享同一列表的问题，工厂的作用在于表达动态默认值。
+- 语法：传函数本身，写 `list` 不带括号；工厂必须能不带参数调用；`default` 与 `default_factory` 不能同时写，实测抛 `TypeError: cannot specify both default and default_factory`。
+
 ### `ValidationError.errors()`
 
 把校验错误变成要求模型改正的提示文本。
