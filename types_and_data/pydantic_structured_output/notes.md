@@ -107,6 +107,63 @@ publisher = 'MIT Press'
 
 手里已经有 Python 字典时用 `model_validate`，它不做 JSON 解析，只校验传进去的值。这个方法和 `model_validate_json` 一样，返回模型实例，校验出错时抛 `ValidationError`。
 
+校验失败时，`ValidationError` 会一次收集全部问题，而不是碰到第一条就中断。校验 `{"title": "深度学习", "year": "2016 年"}` 时，pydantic 抛出 3 个错误：
+
+```text
+ValidationError -> 3 errors
+ - ('author',) missing Field required
+ - ('year',) int_parsing Input should be a valid integer, unable to parse string as an integer
+ - ('publisher',) missing Field required
+```
+
+补充介绍 `error.errors()`：它把报告变成一个字典列表，每个未通过的字段对应一个字典。例如
+
+```python
+[
+    {
+        "type" : "missing",
+        "loc"  : ("author",),
+        "msg"  : "Field required",
+        "input": {"title": "深度学习", "year": "2016 年"},
+        "url"  : "https://errors.pydantic.dev/2.14/v/missing",
+    },
+    {
+        "type" : "int_parsing",
+        "loc"  : ("year",),
+        "msg"  : "Input should be a valid integer, unable to parse string as an integer",
+        "input": "2016 年",
+        "url"  : "https://errors.pydantic.dev/2.14/v/int_parsing",
+    },
+    ...
+]
+```
+
+字典里：
+
+- `loc` 是指向字段的元组路径，这里为 `("author",)`；
+    - 特殊情况：非法 JSON 这类响应体级别的错误没有字段路径，故 `loc` 是空元组。
+- `type` 是失败类型的短代码；`msg` 是具体的失败原因。
+
+所以第 4 步不用自己写逐字段检查，也不用自己描述失败原因：`error.errors()` 已经给出每条错误的字段路径和失败原因，按行格式化即可。遍历它就能整理出回喂模型的重试文本：
+
+```python
+lines = []
+for item in error.errors():
+    # 响应体级别的错误没有字段路径，落到 body。
+    field = ".".join(str(part) for part in item["loc"]) or "body"
+    lines.append(f"- {field}: {item['msg']}")
+feedback = "The previous response failed validation. Fix these fields:\n" + "\n".join(lines)
+```
+
+得到的 `feedback` 是：
+
+```text
+The previous response failed validation. Fix these fields:
+- author: Field required
+- year: Input should be a valid integer, unable to parse string as an integer
+- publisher: Field required
+```
+
 第 3 步的字段检查现在写在类里，提示词那一侧也能通过 `Book.model_json_schema()` 从同一个类拿到描述。这个方法不接触任何响应文本，直接从类定义生成一个 JSON Schema 字典。针对这个章节的模型，展开排版后是：
 
 ```json
@@ -128,26 +185,6 @@ publisher = 'MIT Press'
 - 字段名、类型和 `required` 列表都从类定义推导出来。
 
 于是，提示词要求什么形状、校验器按什么规则检查，现在指向同一处定义。
-
-第 4 步的错误文本也不再手拼。校验 `{"title": "深度学习", "year": "2016 年"}` 时，pydantic 一次收集全部问题，抛出 3 个错误：
-
-```text
-ValidationError -> 3 errors
- - ('author',) missing Field required
- - ('year',) int_parsing Input should be a valid integer, unable to parse string as an integer
- - ('publisher',) missing Field required
-```
-
-`error.errors()` 返回结构化的字典列表，每个未通过字段一条。每条里 `loc` 是指向字段的元组路径，`type` 是失败短代码，`msg` 是原因。把这些条目整理一下，就能得到回喂模型的重试文本：
-
-```text
-The previous response failed validation. Fix these fields:
-- author: Field required
-- year: Input should be a valid integer, unable to parse string as an integer
-- publisher: Field required
-```
-
-如果是非法 JSON 这类响应体级别的错误，`loc` 是空元组，整理时落到 `body`。没有任何消息需要手工拼出来。
 
 ## 合法省略字段：看默认值，不看 `Optional`
 
