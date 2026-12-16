@@ -233,34 +233,28 @@ import time
 first = Tags()
 time.sleep(0.5)
 second = Tags()
-print("first.tags =", first.tags)
-print("second.tags =", second.tags)
-print("first.ident =", first.ident)
-print("second.ident =", second.ident)
-print("first.stamp =", first.stamp)
-print("second.stamp =", second.stamp)
-print("first.tags is second.tags =", first.tags is second.tags)
+print("first :", first.model_dump())
+print("second:", second.model_dump())
+print("same list:", first.tags is second.tags)
 
 first.tags.append("python")
-print("first.tags =", first.tags, "| second.tags =", second.tags)
+print("after append:", first.tags, "|", second.tags)
 
 fixed = Tags(tags=["already"], ident="fixed-id")
-print("fixed.tags =", fixed.tags, "| fixed.ident =", fixed.ident)
+print("explicit:", fixed.model_dump())
 ```
 
 输出：
 
 ```text
-first.tags = []
-second.tags = []
-first.ident = 94d025ad142740d5b7c3b01d00da98c7
-second.ident = 322f6982c96b4763b035616b06bd1d29
-first.stamp = 2026-12-16T20:57:48.772980
-second.stamp = 2026-12-16T20:57:49.285496
-first.tags is second.tags = False
-first.tags = ['python'] | second.tags = []
-fixed.tags = ['already'] | fixed.ident = fixed-id
+first : {'tags': [], 'ident': '0c4a3682b25d4ee8bb6ff66fb1ca88ad', 'stamp': '2026-12-16T21:02:03.522262'}
+second: {'tags': [], 'ident': '51dbcdc5dcd34b47a82c75e31d30fe47', 'stamp': '2026-12-16T21:02:04.036957'}
+same list: False
+after append: ['python'] | []
+explicit: {'tags': ['already'], 'ident': 'fixed-id', 'stamp': '2026-12-16T21:02:04.036957'}
 ```
+
+> `model_dump()` 把实例的字段按名字展开成一个字典，方便打印、日志或序列化。要反过来把字典或 JSON 变成实例，用的是 `model_validate()` 和 `model_validate_json()`。
 
 两个实例拿到的是各自的新列表、新 ID 和新时间：`tags` 不是共享的默认值（`is` 判断为 `False`），改一个不影响另一个，`ident` 和 `stamp` 也不相同。显式传入 `tags` 和 `ident` 时工厂不会被调用，字段就是传入的值。
 
