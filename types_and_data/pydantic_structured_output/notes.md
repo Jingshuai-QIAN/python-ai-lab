@@ -24,8 +24,32 @@
 
 1. **剥 Markdown 围栏**：模型习惯把 JSON 包进代码围栏（用三个反引号包起来的代码块），再补一句说明。直接拿整段文本调 `json.loads`，得到的是 `JSONDecodeError -> Expecting value: line 1 column 1 (char 0)`，报错位置指向第一个反引号。你得自己找出围栏起止位置再切片。
 2. **解码成字典**：`json.loads` 只保证文本是合法 JSON。模型把 `year` 写成 `"2016"`，解出来就是 `'2016'`（`str` 类型），而不会替你转成 `int`。
-3. **逐字段检查**：必填、类型、取值范围全要手写。手写版里的 `REQUIRED_FIELDS = ("title", "author", "year", "publisher")`，它是从提示词里抄过来的转录件，和提示词之间没有任何同步机制。提示词新加一个字段，代码不知情；代码删掉一个字段，模型返回依然能通过解析。
-4. **拼错误文本**：要一次列出所有问题，就得先收集再抛出。手写版校验 `{"title": "深度学习", "year": "2016 年"}` 时得到 `ValueError -> missing field: author; missing field: publisher; year is not a number: '2016 年'`；如果随手 `raise`，第一条错误就中断，调用方只能一次次试。
+3. **逐字段检查**：必填、类型、取值范围全要手写。必填字段得先抄一份清单：
+
+    ```python
+    REQUIRED_FIELDS = ("title", "author", "year", "publisher")
+    ```
+
+    这份清单是从提示词里抄过来的转录件，和提示词之间没有任何同步机制。提示词新加一个字段，代码不知情；代码删掉一个字段，模型返回依然能通过解析。
+4. **拼错误文本**：要一次列出所有问题，就得先收集再抛出：
+
+    ```python
+    problems = [
+        f"missing field: {name}" for name in REQUIRED_FIELDS if name not in raw
+    ]
+
+    year: object = raw.get("year")
+    if year is not None:
+        try:
+            year = int(str(year))
+        except ValueError:
+            problems.append(f"year is not a number: {year!r}")
+
+    if problems:
+        raise ValueError("; ".join(problems))
+    ```
+
+    校验 `{"title": "深度学习", "year": "2016 年"}` 时得到 `ValueError -> missing field: author; missing field: publisher; year is not a number: '2016 年'`；如果随手 `raise`，第一条错误就中断，调用方只能一次次试。
 
 最隐蔽的代价是漏检不报错。多余键 `isbn` 会原样留在字典里，没人拦；`raw["year"] + 1` 能一路跑到算术那一步才抛 `TypeError -> can only concatenate str (not "int") to str`，栈指向加法，而不是那份响应。
 
