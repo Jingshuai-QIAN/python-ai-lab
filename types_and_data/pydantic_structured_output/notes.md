@@ -75,7 +75,7 @@
 
     错误指向加法运算，而不是把数字写成字符串的疏忽。校验阶段其实算出了 `2016`，但它只活在局部变量里。补一句 `raw["year"] = year` 能消掉这里的错误，可碰到新字段、新写法，类似的漏检还是可能出现。
 
-## 一个 `BaseModel` 把契约收进一处
+## Pydantic `BaseModel` 把契约收进一处
 
 换成 pydantic，先把四个字段声明成一个 `BaseModel`：
 
@@ -85,19 +85,27 @@ from pydantic import BaseModel
 class Book(BaseModel):
     """One book as the prompt asks the model to return it."""
 
-    title: str
-    author: str
-    year: int
+    title    : str
+    author   : str
+    year     : int
     publisher: str
 ```
 
-`BaseModel` 是 pydantic 的数据模型基类，字段名和类型直接写在类里。它接手的不是全部四步：`model_validate_json` 接收 JSON 字符串，并在一次调用里解析、按模型校验；JSON 格式非法和字段值不对都会抛 `ValidationError`。但 pydantic 不剥 Markdown 围栏。把上面那段带围栏的响应原样交给它，第一个错误是 `json_invalid`，位置 `loc` 为空元组，消息是 `Invalid JSON: expected value at line 1 column 1`。所以围栏仍然得先剥掉，再调用 `Book.model_validate_json(...)`，得到：
+`BaseModel` 是 pydantic 的数据模型基类，字段名、类型直接写在其中。它接手的不是全部四步：
 
-```text
-title='深度学习' author='Ian Goodfellow' year=2016 publisher='MIT Press'
+- 方法 `Book.model_validate_json` 接收 JSON 字符串，并在一次调用里解析、校验；JSON 格式非法和字段值不对都会抛 `ValidationError`。
+- 但 pydantic 不剥 Markdown 围栏。把上面那段带围栏的响应原样交给它，第一个错误是 `json_invalid`，位置 `loc` 为空元组，消息是 `Invalid JSON: expected value at line 1 column 1`。
+
+所以围栏仍然得先剥掉，再调用 `Book.model_validate_json(...)`，得到：
+
+```python
+title     = '深度学习'
+author    = 'Ian Goodfellow'
+year      = 2016
+publisher = 'MIT Press'
 ```
 
-手里已经有 Python 字典时用 `model_validate`，它不做 JSON 解析，只校验传进去的值。两者都返回模型实例，不符合模型时都抛 `ValidationError`。
+手里已经有 Python 字典时用 `model_validate`，它不做 JSON 解析，只校验传进去的值。这个方法和 `model_validate_json` 一样，返回模型实例，校验出错时抛 `ValidationError`。
 
 第 3 步的字段检查现在写在类里，提示词那一侧也能从同一个类拿到描述。`Book.model_json_schema()` 不接触任何响应文本，直接从类定义生成一个 JSON Schema 字典，这里展开排版后是：
 
