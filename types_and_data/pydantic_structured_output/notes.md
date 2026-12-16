@@ -225,7 +225,48 @@ class Tags(BaseModel):
     stamp: str = Field(default_factory=lambda: datetime.datetime.now().isoformat())
 ```
 
-实测两个实例拿到的是各自的新列表和新 ID。工厂适合默认值必须在构造时生成的场景：空列表、空字典、`uuid4` 新 ID、当前时间。有默认值或工厂的字段不会出现在 schema 的 `required` 里，这正是第 2 节 `required` 列表的来源。
+构造两个实例，中间停 0.5 秒，再看字段值和列表的身份：
+
+```python
+import time
+
+first = Tags()
+time.sleep(0.5)
+second = Tags()
+print("first.tags =", first.tags)
+print("second.tags =", second.tags)
+print("first.ident =", first.ident)
+print("second.ident =", second.ident)
+print("first.stamp =", first.stamp)
+print("second.stamp =", second.stamp)
+print("first.tags is second.tags =", first.tags is second.tags)
+
+first.tags.append("python")
+print("first.tags =", first.tags, "| second.tags =", second.tags)
+
+fixed = Tags(tags=["already"], ident="fixed-id")
+print("fixed.tags =", fixed.tags, "| fixed.ident =", fixed.ident)
+```
+
+输出：
+
+```text
+first.tags = []
+second.tags = []
+first.ident = 94d025ad142740d5b7c3b01d00da98c7
+second.ident = 322f6982c96b4763b035616b06bd1d29
+first.stamp = 2026-12-16T20:57:48.772980
+second.stamp = 2026-12-16T20:57:49.285496
+first.tags is second.tags = False
+first.tags = ['python'] | second.tags = []
+fixed.tags = ['already'] | fixed.ident = fixed-id
+```
+
+两个实例拿到的是各自的新列表、新 ID 和新时间：`tags` 不是共享的默认值（`is` 判断为 `False`），改一个不影响另一个，`ident` 和 `stamp` 也不相同。显式传入 `tags` 和 `ident` 时工厂不会被调用，字段就是传入的值。
+
+**工厂适合的场景**：默认值必须在构造时生成的场景：空列表、空字典、`uuid4` 新 ID、当前时间。
+
+有默认值或工厂的字段不会出现在 schema 的 `required` 里，这正是第 2 节 `required` 列表的来源。
 
 ## 校验器到底会收下什么：默认 lax 模式
 
