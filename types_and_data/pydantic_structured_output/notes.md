@@ -107,7 +107,7 @@ publisher = 'MIT Press'
 
 手里已经有 Python 字典时用 `model_validate`，它不做 JSON 解析，只校验传进去的值。这个方法和 `model_validate_json` 一样，返回模型实例，校验出错时抛 `ValidationError`。
 
-第 3 步的字段检查现在写在类里，提示词那一侧也能从同一个类拿到描述。`Book.model_json_schema()` 不接触任何响应文本，直接从类定义生成一个 JSON Schema 字典，这里展开排版后是：
+第 3 步的字段检查现在写在类里，提示词那一侧也能通过 `Book.model_json_schema()` 从同一个类拿到描述。这个方法不接触任何响应文本，直接从类定义生成一个 JSON Schema 字典。针对这个章节的模型，展开排版后是：
 
 ```json
 {
@@ -124,7 +124,10 @@ publisher = 'MIT Press'
 }
 ```
 
-类的 docstring 会成为 `description`，字段名、类型和 `required` 列表都从类定义推导出来。提示词要求什么形状、校验器按什么规则检查，现在指向同一处定义。
+- 类的 docstring 会成为 `description`
+- 字段名、类型和 `required` 列表都从类定义推导出来。
+
+于是，提示词要求什么形状、校验器按什么规则检查，现在指向同一处定义。
 
 第 4 步的错误文本也不再手拼。校验 `{"title": "深度学习", "year": "2016 年"}` 时，pydantic 一次收集全部问题，抛出 3 个错误：
 
@@ -146,7 +149,7 @@ The previous response failed validation. Fix these fields:
 
 如果是非法 JSON 这类响应体级别的错误，`loc` 是空元组，整理时落到 `body`。没有任何消息需要手工拼出来。
 
-## 字段什么时候可以省略：看默认值，不看 `Optional`
+## 合法省略字段：看默认值，不看 `Optional`
 
 第 2 节的 schema 里 `required` 列了四个字段，它到底怎么定的？先看一个常见误解。`Optional[X]` 只是类型标注，表示值可以是 `X` 或 `None`，等价于 `Union[X, None]`，Python 3.10+ 也能写成 `X | None`。它只管类型层，不管字段能不能从输入里整个省略。
 
