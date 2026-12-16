@@ -51,7 +51,29 @@
 
     校验 `{"title": "深度学习", "year": "2016 年"}` 时得到 `ValueError -> missing field: author; missing field: publisher; year is not a number: '2016 年'`；如果随手 `raise`，第一条错误就中断，调用方只能一次次试。
 
-最隐蔽的代价是漏检不报错。多余键 `isbn` 会原样留在字典里，没人拦；`raw["year"] + 1` 能一路跑到算术那一步才抛 `TypeError -> can only concatenate str (not "int") to str`，栈指向加法，而不是那份响应。
+**最隐蔽的代价**是漏检不报错：检查只覆盖被写下来的那几条规则，没写的部分既不会失败，也不会给出提示。上面那段手写校验合起来漏掉了两处。
+
+第一处是多余的键。给响应加一个 `isbn`：
+
+```python
+raw = {
+    "title": "深度学习",
+    "author": "Ian Goodfellow",
+    "year": "2016",
+    "publisher": "MIT Press",
+    "isbn": "978-7",
+}
+```
+
+它只核对 `REQUIRED_FIELDS` 里的四个名字在不在，也只看了 `raw.get("year")`，两段判断都没有检查过 `raw` 里还有没有别的键。`problems` 是空的，什么也不抛，`isbn` 就原样留在字典里。这里的“通过”只能说明四个必填字段齐全，不能说明这份数据符合契约；多出来的键如果被下游按 `raw` 的键生成列名、表格或构造参数，就会一路带进去，而那时错误已经不在响应旁边了。
+
+第二处是校验结果没有落回数据里。上面代码里的 `year = int(str(year))` 改的只是局部变量 `year`，没有写回字典，所以“校验通过”之后 `raw["year"]` 仍然是字符串 `'2016'`。紧接着做算术，错误才在另一处出现：
+
+```python
+raw["year"] + 1  # TypeError: can only concatenate str (not "int") to str
+```
+
+栈指向加法这一行，而不是把数字写成字符串的那份响应。校验阶段其实算出了 `2016`，但它只活在局部变量里，`raw` 没变。补一句 `raw["year"] = year` 能消掉这一次，可下一个新字段、下一种新写法，漏检还会换个地方重来。
 
 ## 一个 `BaseModel` 把契约收进一处
 
