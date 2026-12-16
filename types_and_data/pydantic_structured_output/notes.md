@@ -188,9 +188,11 @@ The previous response failed validation. Fix these fields:
 
 ## 合法省略字段：看默认值，不看 `Optional`
 
-第 2 节的 schema 里 `required` 列了四个字段，它到底怎么定的？先看一个常见误解。`Optional[X]` 只是类型标注，表示值可以是 `X` 或 `None`，等价于 `Union[X, None]`，Python 3.10+ 也能写成 `X | None`。它只管类型层，不管字段能不能从输入里整个省略。
+第 2 节的 schema 里 `required` 列了四个字段，它们到底能不能被省略？
 
-字段能否省略由默认值决定。实测 `subtitle: Optional[str]` 与 `note: Optional[str] = None`：
+先看一个常见误解。`Optional[X]` 只是类型标注，表示值可以是 `X` 或 `None`，等价于 `Union[X, None]`，Python 3.10+ 也能写成 `X | None`。它只管字段类型，不管字段能不能被省略。
+
+字段能否省略由**默认值**决定。实测 `subtitle: Optional[str]` 与 `note: Optional[str] = None`：
 
 | 输入 | 结果 |
 | --- | --- |
@@ -199,11 +201,17 @@ The previous response failed validation. Fix these fields:
 | 省略 `note` | `subtitle='副标题', note=None` |
 | `note=None` | `subtitle='副标题', note=None` |
 
-`Optional[str]` 没写默认值，所以仍然必填，省略时报 `missing`，消息是 `Field required`；只有显式写了 `= None` 的 `note` 才能省略。官方迁移指南把这条标为 v1 到 v2 的破坏性变化：v1 里 `Optional[X]` 曾被当作隐含默认 `None`，v2 改回无默认即必填。
+- `Optional[str]` 没写默认值，所以仍然必填，省略时报 `missing`，消息是 `Field required`
+- 只有显式写了 `= None` 的 `note` 才能省略。官方迁移指南把这条标为 v1 到 v2 的破坏性变化：v1 里 `Optional[X]` 曾被当作隐含默认 `None`，v2 改回无默认即必填。
 
-推论有两条。第一，要允许省略就显式给默认值。第二，只想允许省略、并不想接受 `None` 时，不要加 `Optional`。实测 `note: str = ""` 省略时取 `''`，传 `None` 报 `string_type`；改成 `note: Optional[str] = ""` 后，传 `None` 会被校验放行，字段值变成 `None`，调用方还以为自己拿到的是字符串。
+因此，我们可以得到两条实战指南：
 
-默认值还分固定值和工厂。`default` 给的是固定值；`default_factory` 接收一个无参函数，字段省略时才调用它生成默认值，显式传入则不调用。
+1. 要允许省略，就显式给默认值。
+2. 只允许省略、不接受 `None` 时，不要加 `Optional`。例如
+    -  `note: str = ""` 被省略时取 `''`，传 `None` 报 `string_type` 的错误；
+    -  改成 `note: Optional[str] = ""` 后，传 `None` 会被校验放行，字段值变成 `None`。
+
+默认值还分固定值和工厂（factory）。`default` 给的是固定值；`default_factory` 接收一个无参函数，字段省略时才调用它生成默认值，显式传入则不调用。
 
 ```python
 import datetime
