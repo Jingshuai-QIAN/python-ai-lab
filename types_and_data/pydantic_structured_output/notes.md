@@ -254,9 +254,10 @@ after append: ['python'] | []
 explicit: {'tags': ['already'], 'ident': 'fixed-id', 'stamp': '2026-12-16T21:02:04.036957'}
 ```
 
-> `model_dump()` 把实例的字段按名字展开成一个字典，方便打印、日志或序列化。要反过来把字典或 JSON 变成实例，用的是 `model_validate()` 和 `model_validate_json()`。
+> `model_dump()` 把实例的字段按名字展开成一个字典，方便打印、日志或序列化。要反过来把字典或 JSON 字符串变成实例，用的是 `model_validate()` 和 `model_validate_json()`。
 
-两个实例拿到的是各自的新列表、新 ID 和新时间：`tags` 不是共享的默认值（`is` 判断为 `False`），改一个不影响另一个，`ident` 和 `stamp` 也不相同。显式传入 `tags` 和 `ident` 时工厂不会被调用，字段就是传入的值。
+- 两个实例拿到的是各自的新列表、新 ID 和新时间：`tags` 不是共享的默认值（`is` 判断为 `False`），改一个不影响另一个，`ident` 和 `stamp` 也不相同。
+- 显式传入 `tags` 和 `ident` 时工厂不会被调用，字段就是传入的值。
 
 **工厂适合的场景**：默认值必须在构造时生成的场景：空列表、空字典、`uuid4` 新 ID、当前时间。
 
