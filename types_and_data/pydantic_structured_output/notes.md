@@ -320,17 +320,32 @@ Book.model_validate({**raw, "year": "007"})  # year=7
 
 `True` 变成 `1`，`'007'` 变成 `7`，原始写法不留痕迹。两者都通过了类型层，却没有一个是合理年份。
 
-## 类型通过之后：语义层与 strict
+## 更严格的限制：语义层与 strict
 
-`True` 和 `'007'` 都通过了，打开 strict 是不是就安全了？还是得把类型层和语义层分开看。类型层问“这个值能不能转成目标类型”，语义层问“这个值是不是业务上说得通”。
+前文提到，在 lax 模式下，`True` 和 `'007'` 都通过了 `year (int)` 的类型验证，这是我们不希望看到的。那么，打开 strict 模式是不是就安全了？还是得把类型层和语义层分开看。类型层问“这个值能不能转成目标类型”，语义层问“这个值是不是业务上说得通”。
 
-语义层靠字段约束。给 `year` 加上 `Field(ge=1000, le=2100)` 后，实测结果：
+语义层靠字段约束。给 `year` 加上 `Field(ge=1000, le=2100)`：
+
+```python
+class BoundedYearBook(BaseModel):
+    year: int = Field(ge=1000, le=2100)
+
+for raw in [True, "007", "2016", 2016]:
+    try:
+        year = BoundedYearBook(year=raw).year
+    except ValidationError as error:
+        print(f"bounded year={raw!r} -> rejected ({error.errors()[0]['type']})")
+    else:
+        print(f"bounded year={raw!r} -> {year}")
+```
+
+实测结果：
 
 ```text
-bounded year=True -> rejected (greater_than_equal)
-bounded year='007' -> rejected (greater_than_equal)
+bounded year=True   -> rejected (greater_than_equal)
+bounded year='007'  -> rejected (greater_than_equal)
 bounded year='2016' -> 2016
-bounded year=2016 -> 2016
+bounded year=2016   -> 2016
 ```
 
 `True` 先被 lax 转成 `1`，`'007'` 先被转成 `7`，然后都因为小于 1000 被 `greater_than_equal` 拦下；合法的 `'2016'` 照样通过。约束检查的是转换之后的值。
