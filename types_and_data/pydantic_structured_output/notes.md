@@ -1,12 +1,12 @@
-# Pydantic：把 LLM 的字符串响应变成可靠对象
+# Pydantic: turning an LLM's string response into a dependable object
 
-想让程序直接使用模型的回答，最顺手的方式就是让它返回 JSON。可 JSON 看起来已经很像一个对象，到你手里时仍然只是一段 `str`。`json.loads` 能把这段文本变成字典，却不会替你把字段类型、必填项和取值范围检查一遍。而 Pydantic 可以做到这些：把字段类型、必填项和取值范围都写进一个模型定义，由它一次完成解析和校验。
+When you want your program to use a model's answer directly, the most convenient thing to ask for is JSON. But JSON already looks a lot like an object, and yet by the time it reaches you it is still just a `str`. `json.loads` can turn that text into a dictionary, but it won't check field types, required fields, or value ranges for you. Pydantic can: you write field types, required fields, and value ranges into a single model definition, and it handles parsing and validation in one go.
 
-本篇文章与相关代码基于 pydantic 2.14.4 编写。
+This post and its code are based on pydantic 2.14.4.
 
-## 模型返回的永远是一段字符串
+## What the model returns is always a string
 
-模型返回的响应往往长这样：
+A model response often looks like this:
 
 ````text
 ```json
@@ -17,21 +17,21 @@
   "publisher": "MIT Press"
 }
 ```
-以上信息摘自原书封面。
+The information above is taken from the book's back cover.
 ````
 
-这段文本看起来结构清晰，但它是 `str`，不是对象。想把它变成能按字段取值、能逐项校验的数据，不用 pydantic 时至少得手写四步。
+The text looks well structured, but it is a `str`, not an object. To turn it into data you can read by field and check item by item, without pydantic you have to write at least four steps by hand.
 
-1. **剥 Markdown 围栏**：模型习惯把 JSON 包进代码围栏（用三个反引号包起来的代码块），再补一句说明。直接拿整段文本调 `json.loads`，得到的是 `JSONDecodeError -> Expecting value: line 1 column 1 (char 0)`，报错位置指向第一个反引号。你得自己找出围栏起止位置再切片。
-2. **解码成字典**：`json.loads` 只保证文本是合法 JSON。模型把 `year` 写成 `"2016"`，解出来就是 `'2016'`（`str` 类型），而不会替你转成 `int`。
-3. **逐字段检查**：必填、类型、取值范围全要手写。必填字段得先抄一份清单：
+1. **Strip the Markdown fence**: models like to wrap JSON in a code fence (a block wrapped in three backticks) and add a sentence of explanation. If you pass the whole text straight to `json.loads`, you get `JSONDecodeError -> Expecting value: line 1 column 1 (char 0)`, and the reported position points at the first backtick. You have to find where the fence starts and ends and slice it out yourself.
+2. **Decode into a dictionary**: `json.loads` only guarantees the text is valid JSON. If the model writes `year` as `"2016"`, you get `'2016'` (of type `str`), and it won't convert it to an `int` for you.
+3. **Check every field**: required fields, types, and value ranges all have to be written by hand. For required fields you first have to copy out a list:
 
     ```python
     REQUIRED_FIELDS = ("title", "author", "year", "publisher")
     ```
 
-    这份清单是从提示词里抄过来的转录件，和提示词之间没有任何同步机制。提示词新加一个字段，代码不知情；代码删掉一个字段，模型返回依然能通过解析。
-4. **拼错误文本**：要一次列出所有问题，就得先收集再抛出：
+    This list is a transcription of the prompt, and nothing keeps it in sync with the prompt. Add a field to the prompt and the code never learns about it; remove a field from the code and the model's response still parses fine.
+4. **Assemble an error message**: to list every problem at once, you have to collect them first and then raise:
 
     ```python
     problems = [
@@ -49,11 +49,11 @@
         raise ValueError("; ".join(problems))
     ```
 
-    校验 `{"title": "深度学习", "year": "2016 年"}` 时得到 `ValueError -> missing field: author; missing field: publisher; year is not a number: '2016 年'`；如果随手 `raise`，第一条错误就中断，调用方只能一次次试。
+    Validating `{"title": "深度学习", "year": "2016 年"}` gives `ValueError -> missing field: author; missing field: publisher; year is not a number: '2016 年'`; if you just `raise` on the first problem, the first error stops everything and the caller has to keep trying one error at a time.
 
-**最隐蔽的代价**是漏检不报错：检查只覆盖被写下来的那几条规则，没写的部分既不会失败，也不会给出提示。例如，上面那段手写校验至少有两处漏洞。
+**The most insidious cost** is that missed checks fail silently: the checks only cover the rules you wrote down, and whatever you didn't write neither fails nor warns. For instance, the hand-written validation above has at least two holes.
 
-1. **多余的键**。比如，响应多了 `isbn` 字段：
+1. **Extra keys**: say the response has an extra `isbn` field:
 
     ```python
     raw = {
@@ -65,19 +65,19 @@
     }
     ```
 
-    手写校验只核对 `REQUIRED_FIELDS` 里的四个名字在不在，没有检查 `raw` 里还有没有别的键。因此，`problems` 是空的，`isbn` 留在了字典里。手写校验 “通过” 只能说明四个必填字段齐全，不能说明这份数据符合契约；多出来的键如果进入下游（生成列名、表格或构造参数），产生的错误可能就已经不会直接指向响应内容本身了。
+    The hand-written check only verifies that the four names in `REQUIRED_FIELDS` are present; it never checks whether `raw` contains other keys. So `problems` is empty and `isbn` stays in the dictionary. A hand-written validation "passing" only means the four required fields are there; it does not mean the data matches the contract. If the extra key flows downstream (to generate column names, a table, or constructor arguments), the resulting error may no longer point straight back at the response itself.
 
-2. **校验结果没有落回数据里**。上面代码里的 `year = int(str(year))` 改的只是局部变量 `year`，没有写回字典，所以 “校验通过” 之后 `raw["year"]` 仍然是字符串 `'2016'`。只有在下游用它进行算术时，错误才会出现：
+2. **The validated result never lands back in the data**: in the code above, `year = int(str(year))` only changes the local variable `year`, it doesn't write back to the dictionary, so after "validation passes" `raw["year"]` is still the string `'2016'`. The error only shows up when something downstream does arithmetic on it:
 
     ```python
     raw["year"] + 1  # TypeError: can only concatenate str (not "int") to str
     ```
 
-    错误指向加法运算，而不是把数字写成字符串的疏忽。校验阶段其实算出了 `2016`，但它只活在局部变量里。补一句 `raw["year"] = year` 能消掉这里的错误，可碰到新字段、新写法，类似的漏检还是可能出现。
+    The error points at the addition, not at the oversight of writing a number as a string. Validation actually computed `2016`, but it only lived in a local variable. Adding `raw["year"] = year` removes this error, but with new fields and new spellings, similar silent misses can still happen.
 
-## Pydantic `BaseModel` 把契约收进一处
+## Pydantic `BaseModel` keeps the contract in one place
 
-换成 pydantic，先把四个字段声明成一个 `BaseModel`：
+Switch to pydantic and declare the four fields as a `BaseModel`:
 
 ```python
 from pydantic import BaseModel
@@ -91,14 +91,14 @@ class Book(BaseModel):
     publisher: str
 ```
 
-下文的 `Field`、`ConfigDict`、`ValidationError` 也和 `BaseModel` 一样从 `pydantic` 导入。
+`Field`, `ConfigDict`, and `ValidationError` are imported from `pydantic` as well, just like `BaseModel`.
 
-`BaseModel` 是 pydantic 的数据模型基类，字段名、类型直接写在其中。它接手的不是全部四步：
+`BaseModel` is pydantic's data model base class; the field names and types go right inside it. It doesn't take over all four steps:
 
-- 方法 `Book.model_validate_json` 接收 JSON 字符串，并在一次调用里解析、校验；JSON 格式非法和字段值不对都会抛 `ValidationError`。
-- 但 pydantic 不剥 Markdown 围栏。把上面那段带围栏的响应原样交给它，第一个错误是 `json_invalid`，位置 `loc` 为空元组，消息是 `Invalid JSON: expected value at line 1 column 1`。
+- The method `Book.model_validate_json` takes a JSON string and parses and validates it in a single call; both invalid JSON and bad field values raise `ValidationError`.
+- But pydantic does not strip Markdown fences. Hand it the fenced response above as-is and the first error is `json_invalid`, with an empty tuple for `loc` and the message `Invalid JSON: expected value at line 1 column 1`.
 
-所以围栏仍然得先剥掉，再调用 `Book.model_validate_json(...)`，得到：
+So you still strip the fence first, then call `Book.model_validate_json(...)`, and get:
 
 ```python
 title     = '深度学习'
@@ -107,9 +107,9 @@ year      = 2016
 publisher = 'MIT Press'
 ```
 
-手里已经有 Python 字典时用 `model_validate`，它不做 JSON 解析，只校验传进去的值。这个方法和 `model_validate_json` 一样，返回模型实例，校验出错时抛 `ValidationError`。
+When you already have a Python dictionary, use `model_validate`: it does no JSON parsing and only validates the values you pass in. Like `model_validate_json`, it returns a model instance and raises `ValidationError` when validation fails.
 
-校验失败时，`ValidationError` 会一次收集全部问题，而不是碰到第一条就中断。校验 `{"title": "深度学习", "year": "2016 年"}` 时，pydantic 抛出 3 个错误：
+On failure, `ValidationError` collects all the problems at once instead of stopping at the first one. Validating `{"title": "深度学习", "year": "2016 年"}` makes pydantic raise 3 errors:
 
 ```text
 ValidationError -> 3 errors
@@ -118,7 +118,7 @@ ValidationError -> 3 errors
  - ('publisher',) missing Field required
 ```
 
-补充介绍 `error.errors()`：它把报告变成一个字典列表，每个未通过的字段对应一个字典。例如
+A quick word about `error.errors()`: it turns the report into a list of dictionaries, one for each field that failed. For example
 
 ```python
 [
@@ -140,24 +140,24 @@ ValidationError -> 3 errors
 ]
 ```
 
-字典里：
+Inside each dictionary:
 
-- `loc` 是指向字段的元组路径，这里为 `("author",)`；
-    - 特殊情况：非法 JSON 这类响应体级别的错误没有字段路径，故 `loc` 是空元组。
-- `type` 是失败类型的短代码；`msg` 是具体的失败原因。
+- `loc` is the tuple path to the field, here `("author",)`;
+    - Special case: response-level errors such as invalid JSON have no field path, so `loc` is an empty tuple.
+- `type` is the short code for the failure kind; `msg` is the specific reason.
 
-所以第 3、4 步不用自己写逐字段检查，也不用自己描述失败原因：`error.errors()` 已经给出每条错误的字段路径和失败原因，按行格式化即可。遍历它就能整理出回喂模型的重试文本：
+So steps 3 and 4 no longer need hand-written per-field checks or hand-written failure descriptions: `error.errors()` already gives you the field path and failure reason for each error, and formatting is all that's left. Looping over it can build the retry text to feed back to the model:
 
 ```python
 lines = []
 for item in error.errors():
-    # 响应体级别的错误没有字段路径，落到 body。
+    # Response-level errors have no field path; fall back to body.
     field = ".".join(str(part) for part in item["loc"]) or "body"
     lines.append(f"- {field}: {item['msg']}")
 feedback = "The previous response failed validation. Fix these fields:\n" + "\n".join(lines)
 ```
 
-得到的 `feedback` 是：
+The resulting `feedback` is:
 
 ```text
 The previous response failed validation. Fix these fields:
@@ -166,7 +166,7 @@ The previous response failed validation. Fix these fields:
 - publisher: Field required
 ```
 
-第 3 步的字段检查现在写在类里，提示词那一侧也能通过 `Book.model_json_schema()` 从同一个类拿到描述。这个方法不接触任何响应文本，直接从类定义生成一个 JSON Schema 字典。针对这个章节的模型，展开排版后是：
+The field checks from step 3 now live in the class, and the prompt side can get its description from that same class via `Book.model_json_schema()`. This method never touches any response text; it generates a JSON Schema dictionary straight from the class definition. For the model in this section, laid out with indentation, it is:
 
 ```json
 {
@@ -183,37 +183,37 @@ The previous response failed validation. Fix these fields:
 }
 ```
 
-- 类的 docstring 会成为 `description`
-- 字段名、类型和 `required` 列表都从类定义推导出来。
+- The class docstring becomes `description`.
+- Field names, types, and the `required` list are all derived from the class definition.
 
-于是，提示词要求什么形状、校验器按什么规则检查，现在指向同一处定义。
+So what shape the prompt asks for and what rules the validator checks now point at the same definition.
 
-## 合法省略字段：看默认值，不看 `Optional`
+## Fields that may be omitted: look at the default, not `Optional`
 
-第 2 节的 schema 里 `required` 列了四个字段，它们到底能不能被省略？
+The schema in section 2 lists all four fields under `required`. Can they be omitted or not?
 
-先看一个常见误解。`Optional[X]` 只是类型标注，表示值可以是 `X` 或 `None`，等价于 `Union[X, None]`，Python 3.10+ 也能写成 `X | None`。它只管字段类型，不管字段能不能被省略。
+Start with a common misunderstanding. `Optional[X]` is only a type annotation meaning the value can be `X` or `None`; it is equivalent to `Union[X, None]`, and in Python 3.10+ you can also write `X | None`. It only governs the field type, not whether the field may be omitted.
 
-字段能否省略由**默认值**决定。实测 `subtitle: Optional[str]` 与 `note: Optional[str] = None`：
+Whether a field can be omitted is decided by its **default value**. Compare `subtitle: Optional[str]` and `note: Optional[str] = None`:
 
-| 输入 | 结果 |
+| Input | Result |
 | --- | --- |
 | `subtitle=None` | `subtitle=None, note=None` |
-| 省略 `subtitle` | `rejected (missing)` |
-| 省略 `note` | `subtitle='副标题', note=None` |
+| omit `subtitle` | `rejected (missing)` |
+| omit `note` | `subtitle='副标题', note=None` |
 | `note=None` | `subtitle='副标题', note=None` |
 
-- `Optional[str]` 没写默认值，所以仍然必填，省略时报 `missing`，消息是 `Field required`
-- 只有显式写了 `= None` 的 `note` 才能省略。官方迁移指南把这条标为 v1 到 v2 的破坏性变化：v1 里 `Optional[X]` 曾被当作隐含默认 `None`，v2 改回无默认即必填。
+- `Optional[str]` has no default, so it is still required; omitting it reports `missing` with the message `Field required`.
+- Only `note`, which explicitly writes `= None`, can be omitted. The official migration guide marks this as a breaking change from v1 to v2: in v1, `Optional[X]` used to imply a default of `None`, and v2 went back to "no default means required".
 
-因此，我们可以得到两条实战指南：
+That gives us two practical rules:
 
-1. 要允许省略，就显式给默认值。
-2. 只允许省略、不接受 `None` 时，不要加 `Optional`。例如
-    -  `note: str = ""` 被省略时取 `''`，传 `None` 报 `string_type` 的错误；
-    -  改成 `note: Optional[str] = ""` 后，传 `None` 会被校验放行，字段值变成 `None`。
+1. To allow omission, give an explicit default.
+2. When omission is allowed but `None` is not, don't add `Optional`. For example:
+    - `note: str = ""` takes `''` when omitted, and passing `None` raises a `string_type` error;
+    - change it to `note: Optional[str] = ""` and passing `None` is accepted by validation, with the field value becoming `None`.
 
-默认值还分固定值和工厂（factory）。`default` 给的是固定值；`default_factory` 接收一个无参函数，字段省略时才调用它生成默认值，显式传入则不调用。
+Defaults also come in two kinds: fixed values and factories. `default` supplies a fixed value; `default_factory` takes a zero-argument function, calls it only when the field is omitted to produce the default, and never calls it when a value is passed explicitly.
 
 ```python
 import datetime
@@ -227,7 +227,7 @@ class Tags(BaseModel):
     stamp: str = Field(default_factory=lambda: datetime.datetime.now().isoformat())
 ```
 
-构造两个实例，中间停 0.5 秒，再看字段值和列表的身份：
+Construct two instances, pause 0.5 seconds in between, then look at the field values and the identity of the lists:
 
 ```python
 import time
@@ -246,7 +246,7 @@ fixed = Tags(tags=["already"], ident="fixed-id")
 print("explicit:", fixed.model_dump())
 ```
 
-输出：
+Output:
 
 ```text
 first : {'tags': [], 'ident': '0c4a3682b25d4ee8bb6ff66fb1ca88ad', 'stamp': '2026-12-16T21:02:03.522262'}
@@ -256,25 +256,25 @@ after append: ['python'] | []
 explicit: {'tags': ['already'], 'ident': 'fixed-id', 'stamp': '2026-12-16T21:02:04.036957'}
 ```
 
-> `model_dump()` 把实例的字段按名字展开成一个字典，方便打印、日志或序列化。要反过来把字典或 JSON 字符串变成实例，用的是 `model_validate()` 和 `model_validate_json()`。
+> `model_dump()` expands an instance's fields by name into a dictionary, which is handy for printing, logs, or serialization. To go the other way, from a dictionary or JSON string to an instance, use `model_validate()` and `model_validate_json()`.
 
-- 两个实例拿到的是各自的新列表、新 ID 和新时间：`tags` 不是共享的默认值（`is` 判断为 `False`），改一个不影响另一个，`ident` 和 `stamp` 也不相同。
-- 显式传入 `tags` 和 `ident` 时工厂不会被调用，字段就是传入的值。
+- Each instance gets its own new list, new ID, and new timestamp: `tags` is not a shared default (`is` evaluates to `False`), modifying one doesn't affect the other, and the `ident` and `stamp` values differ too.
+- When `tags` and `ident` are passed explicitly, the factories are not called and the fields hold the values you passed.
 
-**工厂适合的场景**：默认值必须在构造时生成，比如空列表、空字典、`uuid4` 新 ID、当前时间。
+**Where factories fit**: when the default must be generated at construction time, such as an empty list, an empty dictionary, a new `uuid4` ID, or the current time.
 
-有默认值或工厂的字段不会出现在 schema 的 `required` 里，这正是第 2 节 `required` 列表的来源。
+Fields with a default or a factory don't appear in the schema's `required` list, which is exactly where section 2's `required` list comes from.
 
-## 校验器到底会收下什么：默认 lax 模式
+## What the validator actually accepts: the default lax mode
 
-schema 里 `year` 明明写的是 `{"title": "Year", "type": "integer"}`，为什么 JSON 里写 `"year": "2016"` 也能通过？
+The schema says `year` is `{"title": "Year", "type": "integer"}`, so why does `"year": "2016"` in the JSON pass?
 
-- 因为 pydantic 2.x 默认 `strict=False`，也就是 lax 模式；校验器会为每种目标类型维护一张转换表，先收同类型输入，再查表尝试转换。
-- lax 模式会在接收端进行宽松校验，尝试把类型不符合的输入（比如 `"2016" (str)`）转换为目标类型（比如 `2016 (int)`），使得部分类型没有严格匹配的输入也能被接受。
+- Because pydantic 2.x defaults to `strict=False`, i.e. lax mode; the validator keeps a conversion table for each target type, first accepting inputs of the same type, then looking up the table to try a conversion.
+- Lax mode validates loosely on the receiving end, trying to convert input whose type doesn't match (say `"2016"` (str)) into the target type (say `2016` (int)), so some inputs without an exact type match are still accepted.
 
-`year: int` 的实测结果：
+Measured results for `year: int`:
 
-| 输入 | 结果 |
+| Input | Result |
 | --- | --- |
 | `'2016'` | `2016` |
 | `' 12 '` | `12` |
@@ -291,18 +291,19 @@ schema 里 `year` 明明写的是 `{"title": "Year", "type": "integer"}`，为�
 | `None` | `rejected (int_type)` |
 | `[1]` | `rejected (int_type)` |
 
-- 十进制字面量允许首尾空白、`+` 号和下划线分组；
-- 浮点数形式的输入，只在“小数部分为零”的情况下，能被接收、转换为 `int` 类型；
-- `True` 通过是因为 `bool` 是 `int` 的子类。
+- Decimal literals allow leading and trailing whitespace, a `+` sign, and underscore grouping.
+- Float-shaped inputs are accepted and converted to `int` only when the fractional part is zero.
+- `True` passes because `bool` is a subclass of `int`.
 
-再看其他两种经典类型的转换规则
+Now the conversion rules for two other classic types.
 
-- `bool` 字段接收 `'true'`、`'false'`、`'yes'`、`'no'`、`'on'`、`'off'`、`'1'`、`'0'` 以及整数 `0`、`1`
-    - 拒绝 `2` 和 `'2'`，报 `bool_parsing`。
-- `str` 字段收 `'x'`、也收 `bytes`（按 UTF-8 解码成 `'bytes'`）。收到 `123` 或 `True` 等，报 `string_type`。
-    - 所以“数字被写成字符串”会被宽容，“字符串字段收到数字”不会。
+- A `bool` field accepts `'true'`, `'false'`, `'yes'`, `'no'`, `'on'`, `'off'`, `'1'`, `'0'`, as well as the integers `0` and `1`.
+    - It rejects `2` and `'2'` with `bool_parsing`.
+- A `str` field accepts `'x'` and also `bytes` (decoded as UTF-8 into `'bytes'`). Given `123` or `True` and the like, it reports `string_type`.
+    - So "a number written as a string" is tolerated, while "a string field given a number" is not.
 
-这里要分清两件事：schema 和 lax 管的是不同问题。schema 要求模型写 JSON 数字，校验器却愿意收下 JSON 字符串。实测把
+Two things to keep apart here: the schema and lax mode govern different questions. The schema asks the model to write JSON numbers, yet the validator happily accepts JSON strings. Passing
+
 ```json
 {
     "title": "深度学习", 
@@ -311,9 +312,10 @@ schema 里 `year` 明明写的是 `{"title": "Year", "type": "integer"}`，为�
     "publisher": "MIT Press"
 }
 ```
-交给 `Book.model_validate_json`，结果 `year=2016`，没有报错。因此，仅看 schema，推不出某份响应会不会报错。
 
-Lax 模式宽容的代价是静默改值。依旧以 `year: int` 为例，
+to `Book.model_validate_json` gives `year=2016` with no error in practice. So from the schema alone you cannot deduce whether a given response will error.
+
+The price of lax mode's leniency is silent value rewriting. Taking `year: int` again,
 
 ```python
 raw = {
@@ -325,15 +327,15 @@ Book.model_validate({**raw, "year": True})   # year=1
 Book.model_validate({**raw, "year": "007"})  # year=7
 ```
 
-`True` 变成 `1`，`'007'` 变成 `7`，原始写法不留痕迹。两者都通过了类型层，却没有一个是合理年份。
+`True` becomes `1` and `'007'` becomes `7`, with no trace of the original spelling. Both pass the type layer, and neither is a reasonable year.
 
-## 更严格的限制：语义层与 `strict`
+## Tighter limits: the semantic layer and `strict`
 
-前文提到，在 lax 模式下，`True` 和 `'007'` 都通过了 `year (int)` 的类型验证，这是我们不希望看到的。那么，打开 strict 模式是不是就安全了？还是得把类型层和语义层分开看。类型层问“这个值能不能转成目标类型”，语义层问“这个值是不是业务上说得通”。
+As mentioned earlier, in lax mode both `True` and `'007'` pass type validation for `year (int)`, which is not what we want to see. So is turning on strict mode enough to be safe? Again, keep the type layer and the semantic layer separate. The type layer asks "can this value be converted to the target type"; the semantic layer asks "does this value make business sense".
 
-### 语义层
+### The semantic layer
 
-语义层靠字段约束。给 `year` 加上 `Field(ge=1000, le=2100)`：
+The semantic layer relies on field constraints. Give `year` a `Field(ge=1000, le=2100)`:
 
 ```python
 class BoundedYearBook(BaseModel):
@@ -348,7 +350,7 @@ for raw in [True, "007", "2016", 2016]:
         print(f"bounded year={raw!r} -> {year}")
 ```
 
-实测结果：
+Measured results:
 
 ```text
 bounded year=True   -> rejected (greater_than_equal)
@@ -357,47 +359,47 @@ bounded year='2016' -> 2016
 bounded year=2016   -> 2016
 ```
 
-`True` 先被 lax 转成 `1`，`'007'` 先被转成 `7`，然后都因为小于 1000 被 `greater_than_equal` 拦下；合法的 `'2016'` 照样通过。约束检查的是转换之后的值。
+`True` is first converted to `1` by lax mode and `'007'` to `7`, and both are then stopped by `greater_than_equal` for being below 1000; the legitimate `'2016'` passes as before. Constraints check the value after conversion.
 
-### 特殊类型：标识符
+### A special type: identifiers
 
-标识符字段的需求比较特殊。
+Identifier fields have a peculiar set of requirements.
 
-- 比如，`id` 之类的字段，往往用 `'007'` 或者 `'978-7'` 来标记；
-- 但是，在 lax 模式下，设置 `id (int)`，就会把 `'007' (str)` 转化为 `7 (int)`，反而不是我们希望记录的内容。
+- Fields like `id` are often used to mark things with values such as `'007'` or `'978-7'`;
+- but in lax mode, declaring `id (int)` converts `'007' (str)` into `7 (int)`, which is not what we want to record.
 
-更多例子如下
+More examples:
 
-| 声明 | 输入 `'007'` | 输入 `'978-7'` | 输入 `7` |
+| Declaration | Input `'007'` | Input `'978-7'` | Input `7` |
 | --- | --- | --- | --- |
 | `id: int` | `7` | `rejected (int_parsing)` | `7` |
 | `id: str` | `'007'` | `'978-7'` | `rejected (string_type)` |
 | `id: int = Field(strict=True)` | `rejected (int_type)` | `rejected (int_type)` | `7` |
 
-因此，这里有些实操建议
+So some practical advice here:
 
-- 带前导零、连字符的标识符应该声明成 `str`：它能原样收下 `'007'` 和 `'978-7'`，而 pydantic 不把整数转成字符串，收到 `7` 会报 `string_type`。
-- `id: int = Field(strict=True)` 替代不了 `str`——它只是把静默改值变成拒绝，并没有让 `'007'` 有地方可去。只有值域本来就是纯数字、前导零无意义的标识（比如自增主键）才适合用 strict 模式的 `int`。
+- Identifiers with leading zeros or hyphens should be declared as `str`: it accepts `'007'` and `'978-7'` as they are, and pydantic doesn't turn integers into strings, so `7` raises `string_type`.
+- `id: int = Field(strict=True)` is no substitute for `str` — it only turns silent rewriting into a rejection, without giving `'007'` anywhere to go. Only identifiers whose domain is genuinely all digits and where leading zeros are meaningless (such as an auto-increment primary key) are a good fit for a strict-mode `int`.
 
-### `strict` 模式
+### `strict` mode
 
-strict 一共能在三处打开：
+`strict` can be turned on in three places:
 
-- 模型级 `ConfigDict(strict=True)`
-- 字段级 `Field(strict=True)`
-- 单次调用 `model_validate(..., strict=True)`
+- Model level: `ConfigDict(strict=True)`
+- Field level: `Field(strict=True)`
+- Single call: `model_validate(..., strict=True)`
 
-但 strict 只收紧类型校验，不提供语义校验。因此，实操中，建议将 `strict` 与语义层规则结合使用。比如：
+But strict mode only tightens type validation; it does not provide semantic validation. In practice, then, combine `strict` with semantic-layer rules. For example:
 
 ```python
 year: int = Field(strict=True, ge=1000, le=2100)
 ```
 
-传入 `'2016'` 报 `int_type` 的错误，传入 `999` 报 `greater_than_equal` 的错误：一个被类型层拦，一个被语义层拦。两层负责自己的问题，又能合作互补，其约束效果比仅用单独一方更严格。
+Passing `'2016'` raises an `int_type` error, and passing `999` raises a `greater_than_equal` error: one is stopped by the type layer, the other by the semantic layer. The two layers each own their own problems and still complement each other, giving tighter guarantees than either one alone.
 
-## 多出来的键
+## Extra keys
 
-比如，模型多返回一个 `isbn` 怎么办？默认配置 `extra="ignore"` 会静默丢弃它。实测：
+Say the model returns an extra `isbn`. Under the default setting `extra="ignore"` it is silently dropped. Measured:
 
 ```python
 raw_with_isbn = {
@@ -414,7 +416,7 @@ print(loose.model_dump())
 print(hasattr(loose, "isbn"))
 ```
 
-结果：
+Result:
 
 ```text
 Book(title='深度学习', author='Ian Goodfellow', year=2016, publisher='MIT Press')
@@ -422,7 +424,7 @@ Book(title='深度学习', author='Ian Goodfellow', year=2016, publisher='MIT Pr
 False
 ```
 
-如上，`loose` 中已经没有 `isbn` 字段了。想保留多出来的键得显式改成 `extra="allow"`，再从 `model_extra` 里取。例如：
+As shown, `loose` no longer has an `isbn` field. To keep the extra key you have to explicitly switch to `extra="allow"` and then read it from `model_extra`. For example:
 
 ```python
 class LooseBook(BaseModel):
@@ -439,7 +441,7 @@ print(kept.model_extra)
 print(kept.model_dump())
 ```
 
-结果：
+Result:
 
 ```text
 LooseBook(title='深度学习', author='Ian Goodfellow', year=2016, publisher='MIT Press', isbn='978-7')
@@ -447,10 +449,10 @@ LooseBook(title='深度学习', author='Ian Goodfellow', year=2016, publisher='M
 {'title': '深度学习', 'author': 'Ian Goodfellow', 'year': 2016, 'publisher': 'MIT Press', 'isbn': '978-7'}
 ```
 
-- 多出来的 `isbn` 留在 `model_extra` 这个字典里，`model_dump()` 也会把它一并导出
-- `kept.isbn` 同样能读到 `'978-7'`，但它不在 `LooseBook.model_fields` 里，也不进入 JSON schema，等于一份没有声明、没有类型校验的额外数据。
+- The extra `isbn` stays in the `model_extra` dictionary, and `model_dump()` exports it as well.
+- `kept.isbn` also reads `'978-7'`, but it is not in `LooseBook.model_fields` and does not appear in the JSON schema, so it amounts to undeclared extra data with no type validation.
 
-把模型改成 `model_config = ConfigDict(extra="forbid")` 后，同一份输入会抛 `ValidationError`，错误定位 `('isbn',)`，类型 `extra_forbidden`。例如
+Change the model to `model_config = ConfigDict(extra="forbid")` and the same input raises `ValidationError`, located at `('isbn',)` with type `extra_forbidden`. For example
 
 ```python
 class StrictBook(BaseModel):
@@ -469,18 +471,18 @@ except ValidationError as error:
     print(item["msg"])
 ```
 
-结果：
+Result:
 
 ```text
 ('isbn',) extra_forbidden
 Extra inputs are not permitted
 ```
 
-实操建议：只有“字段拼错必须立刻失败”时，`forbid` 才值得打开；否则模型多写一个无害字段就让整份响应失败，未必划算。
+Practical advice: turn `forbid` on only when a misspelled field must fail immediately; otherwise, having an entire response fail because the model added one harmless field is not necessarily a good trade.
 
-## 边界：什么时候不用 Pydantic
+## The boundary: when not to use Pydantic
 
-所有数据都值得写一个 pydantic 模型吗？不一定。看 `dataclass` 的对照：
+Does every piece of data deserve a pydantic model? Not necessarily. Compare a `dataclass`:
 
 ```python
 from dataclasses import dataclass
@@ -493,7 +495,7 @@ class BookRecord:
     publisher: str
 ```
 
-数据由代码里的字面量直接构造时，`dataclass` 足够。例如
+When the data is constructed directly from literals in your own code, a `dataclass` is enough. For example
 
 ```python
 BookRecord(
@@ -504,31 +506,31 @@ BookRecord(
 )
 ```
 
-假设这里的 `year` 在调用处就能确保是 `int`，不需校验，那么使用 `dataclass` 足够，没必要使用机制相对复杂的 Pydantic 模型。
+Assuming `year` is guaranteed to be an `int` at the call site and needs no validation, a `dataclass` is enough and there is no need for the relatively heavier machinery of a Pydantic model.
 
-但是，一旦上述假设不成立，传入了文本类型的数字，问题立刻回来：
-- 传入的 `year` 是 `'2016' (str)`，被 `dataclass` 静默收下，得到 `year='2016'`
-- 此时，如果进行了代数运算，比如 `+1`，就得到 `TypeError -> can only concatenate str (not "int") to str`。
+But the moment that assumption breaks and a number arrives as text, the problem is right back:
+- The `year` passed in is `'2016' (str)` and the `dataclass` accepts it silently, leaving `year='2016'`.
+- Do any arithmetic on it, say `+1`, and you get `TypeError -> can only concatenate str (not "int") to str`.
 
-判断一份数据可不可信，可以问自己四个问题：
+To judge whether a piece of data can be trusted, ask yourself four questions:
 
-1. 这份数据是不是你自己的代码直接写出来的（比如字面量、常量）？
-2. 从它产生到你拿到手，是不是全程都在你的代码里传递，没有经过“文本或字节解码成对象”这一步？
-3. 改数据结构时，产生它的一方和读取它的一方，是不是在同一次改动里一起改，而且开发期有类型检查器帮你核对？
-4. 如果数据填错了（类型不对、缺字段），是不是在写代码或提交的时候就会暴露？
+1. Is this data written directly by your own code (literals, constants)?
+2. From the moment it is produced to the moment you receive it, did it stay inside your code the whole way, without going through "text or bytes decoded into an object"?
+3. When you change the data structure, do the producer and the reader change together in the same change, with a type checker checking for you during development?
+4. If the data is wrong (wrong type, missing field), would it show up while writing the code or when committing?
 
-四个问题只要有一个答“不是”，这份数据就按不可信处理。下面三个来源常被当成“内部数据”，其实都过不了这四问：
+If any one of the four answers is "no", treat the data as untrusted. The following three sources are often treated as "internal data", yet all of them fail these four questions:
 
-- **数据库读出**：`row["year"]` 在你眼里是 `int`，但类型检查器看不到数据库的列类型，也看不到行的内容。这一列可能是可空列，拿到的是 `None`；也可能存着早期写入、当时没校验过的 `'2016'`。数据库只保证你存进去什么，不保证读出来就是你要的类型。
-- **配置文件**：YAML、TOML 解析出来的类型由文件内容决定。`timeout` 写成 `30` 得到 `int`，写成 `"30s"` 得到 `str`，键名拼错则整个值都不存在。此外，改配置的时候，不用改代码，所以代码的类型检查器和代码评审流程都拦不住这类错误。
-- **环境变量**：进程读到的环境变量一律是字符串，`PORT=8080` 交到你手里是 `'8080'`；没设置时就是根本没有这个键（`os.environ["PORT"]` 会报 `KeyError`），默认值要你自己补。拿 `'8080'` 去做算术或拼接，错误要到运行时才冒出来，很难精准定位到 `'8080'` 这个读取时就产生的错误源头。
+- **Database reads**: `row["year"]` looks like an `int` to you, but the type checker can't see the column type in the database, and can't see the contents of the row either. The column might be nullable, in which case you get `None`; or it might hold an `'2016'` written earlier when nothing validated it. A database only guarantees what you put in, not that what comes out is the type you expect.
+- **Configuration files**: the types parsed out of YAML or TOML are decided by the file's contents. Write `timeout` as `30` and you get an `int`; write it as `"30s"` and you get a `str`; misspell the key and the value doesn't exist at all. On top of that, changing configuration doesn't require changing code, so neither the type checker nor code review stands in the way of such mistakes.
+- **Environment variables**: environment variables read by a process are always strings; `PORT=8080` reaches you as `'8080'`, and if it isn't set the key simply isn't there (`os.environ["PORT"]` raises `KeyError`), so you have to supply the default yourself. Do arithmetic or concatenation on `'8080'` and the error only surfaces at runtime, and it's hard to trace precisely back to `'8080'`, the root cause created at read time.
 
-这些潜在的不可信数据的共同点是：数据越过了你管不到的边界，边界之后类型只是一个约定，没有任何机制替你检查。这类来源——用户输入、外部 API、数据库、配置文件、环境变量、LLM 输出——即使名义上是内部的，也按不可信处理，这时就该上 pydantic。
+What these potentially untrusted sources share is that the data crossed a boundary you don't control, and beyond that boundary the type is only a convention with nothing checking it for you. Sources like these — user input, external APIs, databases, configuration files, environment variables, LLM output — should be treated as untrusted even when they are nominally internal, and that is when pydantic earns its place.
 
-回到开头那个单点：Pydantic 把“提示词要求什么形状”和“收到后按什么规则校验”收进同一个模型类，并把失败变成结构化错误。但它只做一件事：在原始数据（JSON 字符串或字典）变成对象（用 `BaseModel` 定义的那个类的实例）的那一瞬间，按类里写的规则检查一遍。过了这一瞬间它就不再介入：
+Back to the single point from the start: Pydantic pulls "what shape the prompt asks for" and "what rules to validate against on receipt" into the same model class, and turns failures into structured errors. But it does exactly one thing: at the single moment when raw data (a JSON string or a dictionary) becomes an object (an instance of the class defined with `BaseModel`), it checks once against the rules written in the class. Past that moment it stays out of the way:
 
-- 它不知道数据从哪来，所以不会替你剥 Markdown 围栏；
-- 它也不判断这份数据值不值得写一个模型；
-- 对象建好之后再改字段，默认也不会重新校验（`book.year = "2016"` 直接生效，除非打开 `validate_assignment=True`）。
+- It doesn't know where the data came from, so it won't strip Markdown fences for you.
+- It doesn't judge whether this data is worth writing a model for either.
+- Changing a field after the object is built is not re-validated by default (`book.year = "2016"` takes effect immediately, unless you turn on `validate_assignment=True`).
 
-这些仍然由你决定和控制。
+Those decisions remain yours to make and control.
