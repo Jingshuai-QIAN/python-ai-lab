@@ -443,7 +443,7 @@ LooseBook(title='深度学习', author='Ian Goodfellow', year=2016, publisher='M
 - 多出来的 `isbn` 留在 `model_extra` 这个字典里，`model_dump()` 也会把它一并导出
 - `kept.isbn` 同样能读到 `'978-7'`，但它不在 `LooseBook.model_fields` 里，也不进入 JSON schema，等于一份没有声明、没有类型校验的额外数据。
 
-把模型改成 `model_config = ConfigDict(extra="forbid")` 后，同一份输入会抛 `ValidationError`，错误定位 `('isbn',)`，类型 `extra_forbidden`。实测：
+把模型改成 `model_config = ConfigDict(extra="forbid")` 后，同一份输入会抛 `ValidationError`，错误定位 `('isbn',)`，类型 `extra_forbidden`。例如
 
 ```python
 class StrictBook(BaseModel):
