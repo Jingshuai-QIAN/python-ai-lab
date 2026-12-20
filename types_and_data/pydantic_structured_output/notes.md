@@ -473,21 +473,43 @@ Extra inputs are not permitted
 
 ### 边界：什么时候不用 Pydantic
 
-再往前退一步：所有数据都值得写一个 pydantic 模型吗？不一定。看 `dataclass` 的对照：
+所有数据都值得写一个 pydantic 模型吗？不一定。看 `dataclass` 的对照：
 
 ```python
 from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Book:
-    title: str
-    author: str
-    year: int
+    title    : str
+    author   : str
+    year     : int
     publisher: str
 ```
 
-数据由代码里的字面量直接构造时，`dataclass` 足够：`Book(title="Python 编程", author="Mark Lutz", year=2016, publisher="O'Reilly Media")` 的 `year` 在调用处就是 `int`，`year + 1` 得到 `2017`，不需要运行时校验层。但把同一形状送过文本边界，问题立刻回来：`json.loads` 解出的 `year` 是 `'2016'`，`Book(**raw)` 静默收下，打印出来 `year='2016'`，再加 `1` 就得到 `TypeError -> can only concatenate str (not "int") to str`。
+数据由代码里的字面量直接构造时，`dataclass` 足够。例如
 
-判断数据可不可信，可以看四条：来源是你自己控制的代码（同仓库、同进程构造）；不跨序列化边界，没有“文本或字节解码成对象”这一步；生产方和消费方在同一次改动里演进，开发期由类型检查器把关；违反契约会在编写或提交时暴露。只要有一条不满足——用户输入、外部 API、数据库读出、配置文件、环境变量、LLM 输出都算——即使名义上是内部数据，也按不可信处理，这时就该上 pydantic。
+```python
+Book(
+    title="Python 编程", 
+    author="Mark Lutz", 
+    year=2016, 
+    publisher="O'Reilly Media"
+)
+```
+
+假设这里的 `year` 在调用处就能确保是 `int`，不需校验，那么使用 `dataclass` 足够，没必要使用机制相对复杂的 Pydantic 模型。
+
+但是，一旦上述假设不成立，传入了文本类型的数字，问题立刻回来：
+- 传入的 `year` 是 `'2016' (str)`，被 `dataclass` 静默收下，得到 `year='2016'`
+- 此时，如果进行了代数运算，比如 `+1`，就得到 `TypeError -> can only concatenate str (not "int") to str`。
+
+判断数据可不可信，可以看四条：
+
+1. 来源是你自己控制的代码；
+2. 不跨序列化边界，没有“文本或字节解码成对象”这一步；
+3. 生产方和消费方在同一次改动里演进，开发期由类型检查器把关；
+4. 违反契约会在编写或提交时暴露。
+
+只要有一条不满足——用户输入、外部 API、数据库读出、配置文件、环境变量、LLM 输出都算——即使名义上是内部数据，也按不可信处理，这时就该上 pydantic。
 
 回到开头那个单点：Pydantic 把“提示词要求什么形状”和“收到后按什么规则校验”收进同一个模型类，并把失败变成结构化错误。但它只守文本到对象这道边界。剥 Markdown 围栏、判断 2016 是不是一个合理的年份、决定这层数据值不值得写模型，仍然由你决定。
