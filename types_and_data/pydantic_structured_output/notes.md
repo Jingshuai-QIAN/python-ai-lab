@@ -388,22 +388,66 @@ year: int = Field(strict=True, ge=1000, le=2100)
 
 传入 `'2016'` 报 `int_type` 的错误，传入 `999` 报 `greater_than_equal` 的错误：一个被类型层拦，一个被语义层拦。两层负责自己的问题，又能合作互补，其约束效果比仅用单独一方更严格。
 
-## 边界：多出来的键，以及什么时候不用 Pydantic
+## 多出来的键
 
-模型多返回一个 `isbn` 怎么办？默认配置 `extra="ignore"` 会静默丢弃它。实测：
+比如，模型多返回一个 `isbn` 怎么办？默认配置 `extra="ignore"` 会静默丢弃它。实测：
 
 ```python
 raw_with_isbn = {
-    "title": "深度学习",
-    "author": "Ian Goodfellow",
-    "year": 2016,
+    "title"    : "深度学习",
+    "author"   : "Ian Goodfellow",
+    "year"     : 2016,
     "publisher": "MIT Press",
-    "isbn": "978-7",
+    "isbn"     : "978-7",
 }
 loose = Book.model_validate(raw_with_isbn)
+
+print(repr(loose))
+print(loose.model_dump())
+print(hasattr(loose, "isbn"))
 ```
 
-`loose` 里没有 `isbn` 属性。把模型改成 `model_config = ConfigDict(extra="forbid")` 后，同一份输入会抛 `ValidationError`，错误定位 `('isbn',)`，类型 `extra_forbidden`。只有“字段拼错必须立刻失败”时，`forbid` 才值得打开；否则模型多写一个无害字段就让整份响应失败，未必划算。
+结果：
+
+```text
+Book(title='深度学习', author='Ian Goodfellow', year=2016, publisher='MIT Press')
+{'title': '深度学习', 'author': 'Ian Goodfellow', 'year': 2016, 'publisher': 'MIT Press'}
+False
+```
+
+如上，`loose` 中已经没有 `isbn` 字段了。想保留多出来的键得显式改成 `extra="allow"`，再从 `model_extra` 里取。例如：
+
+```python
+class LooseBook(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    title    : str
+    author   : str
+    year     : int
+    publisher: str
+
+kept = LooseBook.model_validate(raw_with_isbn)
+print(repr(kept))
+print(kept.model_extra)
+print(kept.model_dump())
+```
+
+结果：
+
+```text
+LooseBook(title='深度学习', author='Ian Goodfellow', year=2016, publisher='MIT Press', isbn='978-7')
+{'isbn': '978-7'}
+{'title': '深度学习', 'author': 'Ian Goodfellow', 'year': 2016, 'publisher': 'MIT Press', 'isbn': '978-7'}
+```
+
+- 多出来的 `isbn` 留在 `model_extra` 这个字典里，`model_dump()` 也会把它一并导出
+- `kept.isbn` 同样能读到 `'978-7'`，但它不在 `LooseBook.model_fields` 里，也不进入 JSON schema，等于一份没有声明、没有类型校验的额外数据。
+
+把模型改成 `model_config = ConfigDict(extra="forbid")` 后，同一份输入会抛 `ValidationError`，错误定位 `('isbn',)`，类型 `extra_forbidden`。
+
+实操建议：只有“字段拼错必须立刻失败”时，`forbid` 才值得打开；否则模型多写一个无害字段就让整份响应失败，未必划算。
+
+### 边界：什么时候不用 Pydantic
 
 再往前退一步：所有数据都值得写一个 pydantic 模型吗？不一定。看 `dataclass` 的对照：
 
