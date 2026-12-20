@@ -91,6 +91,8 @@ class Book(BaseModel):
     publisher: str
 ```
 
+下文的 `Field`、`ConfigDict`、`ValidationError` 也和 `BaseModel` 一样从 `pydantic` 导入。
+
 `BaseModel` 是 pydantic 的数据模型基类，字段名、类型直接写在其中。它接手的不是全部四步：
 
 - 方法 `Book.model_validate_json` 接收 JSON 字符串，并在一次调用里解析、校验；JSON 格式非法和字段值不对都会抛 `ValidationError`。
@@ -144,7 +146,7 @@ ValidationError -> 3 errors
     - 特殊情况：非法 JSON 这类响应体级别的错误没有字段路径，故 `loc` 是空元组。
 - `type` 是失败类型的短代码；`msg` 是具体的失败原因。
 
-所以第 4 步不用自己写逐字段检查，也不用自己描述失败原因：`error.errors()` 已经给出每条错误的字段路径和失败原因，按行格式化即可。遍历它就能整理出回喂模型的重试文本：
+所以第 3、4 步不用自己写逐字段检查，也不用自己描述失败原因：`error.errors()` 已经给出每条错误的字段路径和失败原因，按行格式化即可。遍历它就能整理出回喂模型的重试文本：
 
 ```python
 lines = []
@@ -259,7 +261,7 @@ explicit: {'tags': ['already'], 'ident': 'fixed-id', 'stamp': '2026-12-16T21:02:
 - 两个实例拿到的是各自的新列表、新 ID 和新时间：`tags` 不是共享的默认值（`is` 判断为 `False`），改一个不影响另一个，`ident` 和 `stamp` 也不相同。
 - 显式传入 `tags` 和 `ident` 时工厂不会被调用，字段就是传入的值。
 
-**工厂适合的场景**：默认值必须在构造时生成的场景：空列表、空字典、`uuid4` 新 ID、当前时间。
+**工厂适合的场景**：默认值必须在构造时生成，比如空列表、空字典、`uuid4` 新 ID、当前时间。
 
 有默认值或工厂的字段不会出现在 schema 的 `required` 里，这正是第 2 节 `required` 列表的来源。
 
@@ -267,13 +269,13 @@ explicit: {'tags': ['already'], 'ident': 'fixed-id', 'stamp': '2026-12-16T21:02:
 
 schema 里 `year` 明明写的是 `{"title": "Year", "type": "integer"}`，为什么 JSON 里写 `"year": "2016"` 也能通过？
 
-- 因为 pydantic 2.x 默认 `strict=False`，也就是 lax 模式；校验器会为每种目标类型维护一张转换表，先收同类型输入，再查表尝试转换，
-- 所以 lax 模式会在接收端进行宽松校验，尝试把类型不符合的输入（比如 `"2016" (str)`）转换为目标类型（比如 `2016 (int)`），使得部分类型没有严格匹配的输入也能被接受。
+- 因为 pydantic 2.x 默认 `strict=False`，也就是 lax 模式；校验器会为每种目标类型维护一张转换表，先收同类型输入，再查表尝试转换。
+- lax 模式会在接收端进行宽松校验，尝试把类型不符合的输入（比如 `"2016" (str)`）转换为目标类型（比如 `2016 (int)`），使得部分类型没有严格匹配的输入也能被接受。
 
 `year: int` 的实测结果：
 
 | 输入 | 结果 |
-| :--- | :--- |
+| --- | --- |
 | `'2016'` | `2016` |
 | `' 12 '` | `12` |
 | `'+12'` | `12` |
@@ -293,7 +295,7 @@ schema 里 `year` 明明写的是 `{"title": "Year", "type": "integer"}`，为�
 - 浮点数形式的输入，只在“小数部分为零”的情况下，能被接收、转换为 `int` 类型；
 - `True` 通过是因为 `bool` 是 `int` 的子类。
 
-补充介绍其他两种经典类型的转换规则
+再看其他两种经典类型的转换规则
 
 - `bool` 字段接收 `'true'`、`'false'`、`'yes'`、`'no'`、`'on'`、`'off'`、`'1'`、`'0'` 以及整数 `0`、`1`
     - 拒绝 `2` 和 `'2'`，报 `bool_parsing`。
@@ -305,7 +307,7 @@ schema 里 `year` 明明写的是 `{"title": "Year", "type": "integer"}`，为�
 {
     "title": "深度学习", 
     "author": "Ian Goodfellow", 
-    "year": "2016",  # 数字被写成字符串
+    "year": "2016",
     "publisher": "MIT Press"
 }
 ```
@@ -314,6 +316,11 @@ schema 里 `year` 明明写的是 `{"title": "Year", "type": "integer"}`，为�
 Lax 模式宽容的代价是静默改值。依旧以 `year: int` 为例，
 
 ```python
+raw = {
+    "title": "深度学习",
+    "author": "Ian Goodfellow",
+    "publisher": "MIT Press",
+}
 Book.model_validate({**raw, "year": True})   # year=1
 Book.model_validate({**raw, "year": "007"})  # year=7
 ```
@@ -362,10 +369,10 @@ bounded year=2016   -> 2016
 更多例子如下
 
 | 声明 | 输入 `'007'` | 输入 `'978-7'` | 输入 `7` |
-| :--- | :--- | :--- | :--- |
-| `id: int` | `7` | 不适用 | `7` |
+| --- | --- | --- | --- |
+| `id: int` | `7` | `rejected (int_parsing)` | `7` |
 | `id: str` | `'007'` | `'978-7'` | `rejected (string_type)` |
-| `id: int = Field(strict=True)` | `rejected (int_type)` | 不适用 | `7` |
+| `id: int = Field(strict=True)` | `rejected (int_type)` | `rejected (int_type)` | `7` |
 
 因此，这里有些实操建议
 
@@ -471,7 +478,7 @@ Extra inputs are not permitted
 
 实操建议：只有“字段拼错必须立刻失败”时，`forbid` 才值得打开；否则模型多写一个无害字段就让整份响应失败，未必划算。
 
-### 边界：什么时候不用 Pydantic
+## 边界：什么时候不用 Pydantic
 
 所有数据都值得写一个 pydantic 模型吗？不一定。看 `dataclass` 的对照：
 
@@ -479,7 +486,7 @@ Extra inputs are not permitted
 from dataclasses import dataclass
 
 @dataclass(frozen=True)
-class Book:
+class BookRecord:
     title    : str
     author   : str
     year     : int
@@ -489,7 +496,7 @@ class Book:
 数据由代码里的字面量直接构造时，`dataclass` 足够。例如
 
 ```python
-Book(
+BookRecord(
     title="Python 编程", 
     author="Mark Lutz", 
     year=2016, 
@@ -506,7 +513,7 @@ Book(
 判断一份数据可不可信，可以问自己四个问题：
 
 1. 这份数据是不是你自己的代码直接写出来的（比如字面量、常量）？
-2. 从它产生到你拿到手，中间有没有经过“文本或字节解码成对象”这一步？
+2. 从它产生到你拿到手，是不是全程都在你的代码里传递，没有经过“文本或字节解码成对象”这一步？
 3. 改数据结构时，产生它的一方和读取它的一方，是不是在同一次改动里一起改，而且开发期有类型检查器帮你核对？
 4. 如果数据填错了（类型不对、缺字段），是不是在写代码或提交的时候就会暴露？
 
