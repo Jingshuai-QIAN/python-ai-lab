@@ -265,12 +265,15 @@ explicit: {'tags': ['already'], 'ident': 'fixed-id', 'stamp': '2026-12-16T21:02:
 
 ## 校验器到底会收下什么：默认 lax 模式
 
-schema 里 `year` 明明写的是 `{"title": "Year", "type": "integer"}`，为什么 JSON 里写 `"year": "2016"` 也能通过？因为 pydantic 2.x 默认 `strict=False`，也就是 lax 模式；校验器会为每种目标类型维护一张转换表，先收同类型输入，再查表尝试转换，所以宽松校验其实发生在接收端。
+schema 里 `year` 明明写的是 `{"title": "Year", "type": "integer"}`，为什么 JSON 里写 `"year": "2016"` 也能通过？
+
+- 因为 pydantic 2.x 默认 `strict=False`，也就是 lax 模式；校验器会为每种目标类型维护一张转换表，先收同类型输入，再查表尝试转换，
+- 所以 lax 模式会在接收端进行宽松校验，尝试把类型不符合的输入（比如 `"2016" (str)`）转换为目标类型（比如 `2016 (int)`），使得部分类型没有严格匹配的输入也能被接受。
 
 `year: int` 的实测结果：
 
 | 输入 | 结果 |
-| --- | --- |
+| :--- | :--- |
 | `'2016'` | `2016` |
 | `' 12 '` | `12` |
 | `'+12'` | `12` |
@@ -286,13 +289,29 @@ schema 里 `year` 明明写的是 `{"title": "Year", "type": "integer"}`，为�
 | `None` | `rejected (int_type)` |
 | `[1]` | `rejected (int_type)` |
 
-十进制字面量允许首尾空白、`+` 号和下划线分组；浮点只在“小数部分为零”的写法上通过，需要截断的不收。`True` 通过是因为 `bool` 是 `int` 的子类。
+- 十进制字面量允许首尾空白、`+` 号和下划线分组；
+- 浮点数形式的输入，只在“小数部分为零”的情况下，能被接收、转换为 `int` 类型；
+- `True` 通过是因为 `bool` 是 `int` 的子类。
 
-另外两张表按类型各写一份。`bool` 字段接收 `'true'`、`'false'`、`'yes'`、`'no'`、`'on'`、`'off'`、`'1'`、`'0'` 以及整数 `0`、`1`，但拒绝 `2` 和 `'2'`，报 `bool_parsing`。`str` 字段收 `'x'`、也收 `bytes`（按 UTF-8 解码成 `'bytes'`），收到 `123` 或 `True` 报 `string_type`。所以“数字被写成字符串”会被宽容，“字符串字段收到数字”不会。
+补充介绍其他两种经典类型的转换规则
 
-这里要分清两件事：schema 和 lax 管的是不同问题。schema 要求模型写 JSON 数字，校验器却愿意收下 JSON 字符串。实测把 `{"title": "深度学习", "author": "Ian Goodfellow", "year": "2016", "publisher": "MIT Press"}` 交给 `Book.model_validate_json`，结果 `year=2016`，没有报错。看 schema 推不出某份响应会不会报错。
+- `bool` 字段接收 `'true'`、`'false'`、`'yes'`、`'no'`、`'on'`、`'off'`、`'1'`、`'0'` 以及整数 `0`、`1`
+    - 拒绝 `2` 和 `'2'`，报 `bool_parsing`。
+- `str` 字段收 `'x'`、也收 `bytes`（按 UTF-8 解码成 `'bytes'`）。收到 `123` 或 `True` 等，报 `string_type`。
+    - 所以“数字被写成字符串”会被宽容，“字符串字段收到数字”不会。
 
-宽容的代价是静默改值。在 `Book` 里，`title`、`author`、`publisher` 都是 `str`，传 `123` 会报 `string_type`，位置分别是 `('title',)`、`('author',)`、`('publisher',)`；唯一会被静默转换的是 `year: int`：
+这里要分清两件事：schema 和 lax 管的是不同问题。schema 要求模型写 JSON 数字，校验器却愿意收下 JSON 字符串。实测把
+```json
+{
+    "title": "深度学习", 
+    "author": "Ian Goodfellow", 
+    "year": "2016",  # 数字被写成字符串
+    "publisher": "MIT Press"
+}
+```
+交给 `Book.model_validate_json`，结果 `year=2016`，没有报错。因此，仅看 schema，推不出某份响应会不会报错。
+
+Lax 模式宽容的代价是静默改值。依旧以 `year: int` 为例，
 
 ```python
 Book.model_validate({**raw, "year": True})   # year=1
