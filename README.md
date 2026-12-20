@@ -4,7 +4,7 @@
 
 A personal learning repository for the Python techniques that AI application development actually requires.
 
-Each topic lives in its own folder under its section: a small runnable `demo.py` and a written conclusion in `notes.md`. Every topic runs in one shared environment, and the packages they need are declared once in the root `requirements.txt`, not per folder.
+Each topic lives in its own folder under its section: a small runnable `demo.py` and a written conclusion in `notes.md`, with a Chinese translation in `notes.zh.md` where one exists. Every topic runs in one shared environment, and the packages they need are declared once in the root `requirements.txt`, not per folder.
 
 ## Repository structure
 
@@ -24,7 +24,8 @@ python/
         │   ├── parse_with_pydantic.py  # the same response handled with a BaseModel
         │   └── sample_responses.py     # what the model actually returns
         ├── demo.py                     # single entry point, runs every script above
-        └── notes.md
+        ├── notes.md                    # the written conclusion, English
+        └── notes.zh.md                 # the same conclusion in Chinese
 ```
 
 Files kept out of Git are omitted: virtual environments, caches, `tmp/`, and the private working notes listed in `.gitignore`.

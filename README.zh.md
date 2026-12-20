@@ -4,7 +4,7 @@
 
 一个个人学习仓库，专门记录 AI 应用开发真正会用到的 Python 技术点。
 
-每个专题放在对应分区下的独立文件夹里：一个可直接运行的最小示例 `demo.py`，一份写下的结论 `notes.md`。所有专题共用一个虚拟环境，需要的第三方库统一声明在根目录的 `requirements.txt`，不在各文件夹里重复。
+每个专题放在对应分区下的独立文件夹里：一个可直接运行的最小示例 `demo.py`，一份写下的结论 `notes.md`，中文译文放在同目录的 `notes.zh.md`。所有专题共用一个虚拟环境，需要的第三方库统一声明在根目录的 `requirements.txt`，不在各文件夹里重复。
 
 ## 目录结构
 
@@ -24,7 +24,8 @@ python/
         │   ├── parse_with_pydantic.py  # 用 BaseModel 处理同一份响应
         │   └── sample_responses.py     # 模型实际返回的样子
         ├── demo.py                     # 唯一入口，依次运行上面的脚本
-        └── notes.md
+        ├── notes.md                    # 写下的结论，英文版
+        └── notes.zh.md                 # 同一份结论的中文版
 ```
 
 不入 Git 的文件不在树中列出：虚拟环境、缓存、`tmp/`，以及 `.gitignore` 里列出的私人工作笔记。
