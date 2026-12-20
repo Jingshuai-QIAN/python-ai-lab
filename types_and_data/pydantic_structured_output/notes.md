@@ -380,10 +380,12 @@ strict 一共能在三处打开：
 - 字段级 `Field(strict=True)`
 - 单次调用 `model_validate(..., strict=True)`
 
-但 strict 只收紧类型校验，不提供语义校验。因此，实操中，建议将 `strict` 和语义层规则集合。比如
+但 strict 只收紧类型校验，不提供语义校验。因此，实操中，建议将 `strict` 与语义层规则结合使用。比如：
+
 ```python
 year: int = Field(strict=True, ge=1000, le=2100)
 ```
+
 传入 `'2016'` 报 `int_type` 的错误，传入 `999` 报 `greater_than_equal` 的错误：一个被类型层拦，一个被语义层拦。两层负责自己的问题，又能合作互补，其约束效果比仅用单独一方更严格。
 
 ## 边界：多出来的键，以及什么时候不用 Pydantic
