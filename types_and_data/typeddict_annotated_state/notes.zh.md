@@ -159,7 +159,7 @@ len(state) -> 3  (was 2 before the write)
 - **外部输入需要运行时校验**：API 响应、用户输入、文件内容这类数据，不要指望 `TypedDict`，它不拦字段名称与类型的错误，那是 `pydantic` 的职责。实际写法是先交给 pydantic 校验，再用 `TypedDict` 描述程序内部的数据形状。
 - **需要实例行为**：如果数据类型需要包含默认值、方法等实例行为，则适合用 `dataclass` 或 pydantic 模型；`TypedDict` 的功能仅限于描述字典的字段名称和类型。
 
-## Annotated：给字段挂一条给程序读的说明，且不改变类型
+## Annotated：给字段的说明，不改变类型
 
 比如 `messages` 的说明“按时间顺序排列”，或者单位、取值范围这类约定，除了写注释还能放哪？`Annotated` 可以把它们挂在类型上，比如写成 `Annotated[list[str], "消息列表，按时间顺序排列"]`。下面三个字段的基础类型都是 `str`，元数据分别是字符串、函数、数字加 dict（节选，省略 docstring）：
 
@@ -180,11 +180,15 @@ def show(text: str) -> None:
 def show_range(text: Annotated[str, check_range]) -> None:
     pass
 
-state: Field = {"title": "标题", "label": "范围", "note": "说明"}
+state: Field = {
+    "title": "标题", 
+    "label": "范围", 
+    "note" : "说明"
+}
 
-show(state["label"])                  # 元数据是函数，基础类型同为 str，通过
-show_range(state["title"])            # 元数据是字符串，基础类型同为 str，通过
-state["title"] = state["note"]        # 两边元数据不同，基础类型都是 str
+show(state["label"])            # 元数据是函数，基础类型同为 str，通过
+show_range(state["title"])      # 元数据是字符串，基础类型同为 str，通过
+state["title"] = state["note"]  # 两边元数据不同，基础类型都是 str
 
 bad: Annotated[int, "数字"] = state["title"]   # 唯一被报错的一行
 ```
