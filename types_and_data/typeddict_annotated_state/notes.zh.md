@@ -114,7 +114,7 @@ Found 2 errors in 1 file (checked 1 source file)
 
 总之，有了 `TypedDict` 之后，在数据相关的操作中，类型信息能被高效汇总，正确率、效率和信心都能提高。
 
-## 运行时它仍是普通 dict：与 pydantic、dataclass 的分工
+## TypedDict 与 pydantic、dataclass 的分工
 
 `TypedDict` 声明了 `messages: list[str]` 和 `step: int`，运行时真的会拦错值吗？不会。下面还是前面那个 `State`：
 
@@ -154,10 +154,10 @@ len(state) -> 3  (was 2 before the write)
 
 注意 `len(state)` 从 2 变成 3：拼错的写入没有报错，只是让字典多了一个没人读的键。检查器标红只是编辑期的提示，运行时 `TypedDict` 和普通 `dict` 完全一样，类型不符的值、拼错的写入都不会报错。
 
-这是 `TypedDict` 的边界，也是分工的起点：
+这是 `TypedDict` 的边界，也是需要让它与 pydantic、dataclass 分工的重要原因。常见的分工情形如下：
 
-- **外部输入需要运行时校验**：API 响应、用户输入、文件内容这类数据，不要指望 `TypedDict`，它不拦错值，那是 `pydantic` 的职责。实际写法是先交给 pydantic 校验，再用 `TypedDict` 描述程序内部的数据形状。
-- **需要实例行为**：默认值、方法等结构用 `dataclass` 或 pydantic 模型；`TypedDict` 只描述字典的字段名称和类型。
+- **外部输入需要运行时校验**：API 响应、用户输入、文件内容这类数据，不要指望 `TypedDict`，它不拦字段名称与类型的错误，那是 `pydantic` 的职责。实际写法是先交给 pydantic 校验，再用 `TypedDict` 描述程序内部的数据形状。
+- **需要实例行为**：如果数据类型需要包含默认值、方法等实例行为，则适合用 `dataclass` 或 pydantic 模型；`TypedDict` 的功能仅限于描述字典的字段名称和类型。
 
 ## Annotated：给字段挂一条给程序读的说明，且不改变类型
 
