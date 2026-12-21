@@ -63,9 +63,9 @@ print(type(bad["messages"]))
 <class 'str'>
 ```
 
-- “类型检查器”指只读源码、不运行代码的那类工具：VS Code 的 Pylance / pyright、PyCharm 的内置检查、命令行 `mypy` 或 `pyright`。
+- “类型检查器”指只读源码、不运行代码的那类工具。常见的检查器有 VS Code 的 Pylance / pyright、PyCharm 的内置检查、命令行 `mypy` 或 `pyright`。
 - 检查器看到 `class State(TypedDict)` 就知道这是一张键与值类型都定死的字典表，因此 `state["mesages"]`（键拼错）或 `state["step"] = "1"`（值类型不对）会在编辑器里画出红色波浪线。
-- 运行时这些注解没有任何作用：`print(type(state))` 输出 `<class 'dict'>`，`bad` 里的字符串也原样存着，不报错。
+- 运行时，这些注解没有任何作用：`print(type(state))` 输出 `<class 'dict'>`；`bad` 里的字符串也原样存着，不报错。
 
 ## 换上 TypedDict 后，检查器具体挡住了什么
 
