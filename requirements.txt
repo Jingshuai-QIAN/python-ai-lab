@@ -2,4 +2,4 @@
 # Install once into the repository-wide environment instead of per topic:
 #   python -m pip install -r requirements.txt
 pydantic>=2.8
-mypy>=1.11
+mypy>=2.5
