@@ -69,10 +69,10 @@ print(type(bad["messages"]))
 
 ## 换上 TypedDict 后，检查器具体挡住了什么
 
-同一段拼错键的代码，有没有声明，mypy 的反馈完全不同。两个文件只差一个 `State` 声明（这里省略了 docstring 和前面展示过的 `State` 定义）：
+同一段拼错键的代码，有没有声明 TypedDict，mypy 的反馈完全不同。
 
 ```python
-# 未声明：state: dict[str, Any]
+# 未声明 TypedDict
 state: dict[str, Any] = {"messages": ["你好"], "step": 1}
 
 def read_typo() -> Any:
@@ -83,7 +83,7 @@ def write_typo() -> None:
 ```
 
 ```python
-# 声明：state: State（State 见上一节）
+# 声明 TypedDict（State 的声明见上一节）
 state: State = {"messages": ["你好"], "step": 1}
 
 def read_typo() -> list[str]:
@@ -107,22 +107,12 @@ typo_typeddict.py:28: note: Did you mean "messages"?
 Found 2 errors in 1 file (checked 1 source file)
 ```
 
-- 未声明时，`dict[str, Any]` 对任何字符串键都放行，检查器无从比对。
-- 声明后，读写两处拼错的键都被标红，并顺手给出 `Did you mean "messages"?`，把发现问题的时机从跑起来提前到写完这一行。
-- 顺便，字段类型明确后，补全和静态检查也重新生效。
+- 未声明 TypedDict 时，`dict[str, Any]` 对任何字符串键都放行，检查器无从比对。
+- 声明 TypedDict 后，读写两处拼错的键都被标红，并顺手给出 `Did you mean "messages"?`，把发现问题的时机从“跑起来后”提前到“刚写完代码时”。
 
-改动数据时也同理：`TypedDict` 把“有哪些键、各是什么类型”从各处代码的假设里提出来，写成 `State` 一处声明。之后改字段类型或加字段，检查器能按声明把构造和使用它的地方标出来，不用只靠搜字符串。前面 `append_reply`、`step_label` 依赖的那些约定，现在都在这份声明里；数据相关的操作中，类型信息能被高效汇总，正确率、效率和信心都跟着上来。
+改动数据时，同理：`TypedDict` 把“有哪些键、各是什么类型”从各处代码的假设里提出来，写成 `State` 从而统一声明。之后改字段类型或加字段，检查器能按声明把构造和使用它的地方标出来，不用只靠搜字符串。
 
-运行时两边其实一模一样。分别导入两个文件、调用 `read_typo()` 和 `write_typo()`，再打印结果：
-
-```text
-typo_plain_dict.read_typo() -> KeyError: 'mesages'
-typo_plain_dict.write_typo() -> keys ['mesages', 'messages', 'step']
-typo_typeddict.read_typo() -> KeyError: 'mesages'
-typo_typeddict.write_typo() -> keys ['mesages', 'messages', 'step']
-```
-
-检查器的帮助只存在于编辑期。
+总之，有了 `TypedDict` 之后，在数据相关的操作中，类型信息能被高效汇总，正确率、效率和信心都能提高。
 
 ## 运行时它仍是普通 dict：与 pydantic、dataclass 的分工
 
