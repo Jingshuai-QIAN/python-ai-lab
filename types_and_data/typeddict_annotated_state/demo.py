@@ -2,8 +2,12 @@
 
 The scripts stay separate on purpose: `typo_comparison.py` runs mypy on a
 plain dict and a `TypedDict` version of the same code to show which typos a
-checker catches, and `no_runtime_validation.py` shows the limit of the
-declaration once the program runs. Keeping this file means `python demo.py`
+checker catches, `no_runtime_validation.py` shows the limit of the
+declaration once the program runs, and `metadata_is_transparent.py` shows
+that `Annotated` metadata changes neither the checker's type nor the objects
+stored in `__metadata__`; `optional_keys.py` shows `total=False` with
+`Required`, `NotRequired`, and inheritance merging of several `TypedDict`
+declarations. Keeping this file means `python demo.py`
 still works from the topic folder, which is the contract every topic folder in
 the repository promises.
 """
@@ -18,6 +22,8 @@ DEMO_DIR = Path(__file__).parent / "demo"
 SCRIPTS = (
     "typo_comparison.py",
     "no_runtime_validation.py",
+    "metadata_is_transparent.py",
+    "optional_keys.py",
 )
 
 
