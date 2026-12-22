@@ -1,0 +1,11 @@
+把 {"year": true} 交给 Pydantic 的 int 字段，它安静地收下了，值变成 1。
+
+这是 Pydantic 2.x 默认的 lax 模式在转换。`year: int` 能接受 `"2016"`，也会把 `True` 转成 `1`、`"007"` 转成 `7`，原始写法不留痕迹。JSON Schema 写着 integer，校验器照样放行字符串。
+
+打开 `strict=True` 只是收紧类型层：`"2016"` 现在报 `int_type`，但年份合不合理它不管。再加上语义层的 `Field(ge=1000, le=2100)`，`True` 和 `"007"` 转换后被 `greater_than_equal` 拦下，`"2016"` 照常通过。
+
+两层合起来写进字段：`year: int = Field(strict=True, ge=1000, le=2100)`。类型错误归类型层，离谱的值归语义层。让 LLM 返回 JSON 时，schema 只是对模型的要求，校验规则还得自己写进字段。
+
+你给模型的数字字段加过哪些约束？完整笔记和可运行代码（pydantic 2.14.4 实测）放在评论区第一条。
+
+#Pydantic #Python #LLM #StructuredOutput
