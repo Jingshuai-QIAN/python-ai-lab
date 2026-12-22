@@ -295,7 +295,7 @@ NameError: name 'Missing' is not defined
 
 所以字符串注解只是把求值推迟到调用 `get_type_hints` 的那一刻，并不能保证解析成功；成功的前提是那一刻这个名字能在模块的全局命名空间里查到。
 
-上面说的模块全局命名空间，指的是类所在的模块（`sys.modules[cls.__module__]`）的全局变量区，不包括任何函数的局部变量。类定义在函数内部时，它的字符串注解默认仍按模块全局区查找，函数里定义的其他类型即使当时可见也查不到：
+上面说的模块全局命名空间，指的是类所在的模块的全局变量区，不包括任何函数的局部变量。类定义在函数内部时，它的字符串注解默认仍按模块全局区查找，函数里定义的其他类型即使当时可见也查不到：
 
 ```python
 from typing import get_type_hints
@@ -324,9 +324,9 @@ except NameError as error:
 NameError: name 'Inner' is not defined
 ```
 
-`Inner` 和 `Outer` 都在函数 `build` 内部定义：写 `"Inner"` 时这个名字在局部作用域里可见，但 `get_type_hints(Outer)` 只查模块全局区，而 `Inner` 从未绑定到模块全局，所以照样抛 `NameError`，原因和 `Broken` 的 `"Missing"` 相同。确实要在函数内部定义类并用字符串注解，可以显式传入 `localns`（如上面的 `localns={"Inner": Inner}`），或者把相关名字放进模块全局。
+`Inner` 和 `Outer` 都在函数 `build` 内部定义：写 `"Inner"` 时这个名字在局部作用域里可见，但 `get_type_hints(Outer)` 只查模块全局区，而 `Inner` 从未绑定到模块全局，所以照样抛 `NameError`，原因和 `Broken` 的 `"Missing"` 相同。确实要在函数内部定义类并用字符串注解，可以显式传入 `localns`（如上面的 `localns={"Inner": Inner}`）。
 
-## 可选字段：total=False、Required 与 NotRequired
+## 可选字段：`total=False`、`Required` 与 `NotRequired`
 
 字典里不是每个键都必然出现时，有两种相反的写法。
 
