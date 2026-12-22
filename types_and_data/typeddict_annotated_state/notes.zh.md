@@ -226,7 +226,14 @@ mypy: Argument 1 to "wait" has incompatible type "Millis"; expected "Seconds"  [
 
 ## 把注解和元数据读出来
 
-写上去的说明，程序怎么拿到？读注解的入口是 `typing.get_type_hints(obj)`：它接收一个类、函数或模块，读出其上的类型注解并返回 `{名字: 类型}` 的字典，顺手把字符串形式的前向引用解析成真正的类型对象。默认情况下 `Annotated` 的元数据在这一步会被剥掉，只留下类型本体；要拿回元数据得加上 `include_extras=True`。
+### `get_type_hints`
+
+写上去的说明，程序怎么拿到？
+
+- 读注解的入口是 `typing.get_type_hints(obj)`：它接收一个类、函数或模块，读出其上的类型注解并返回 `{名字: 类型}` 的字典，顺手把字符串形式的前向引用（详见下一章节）解析成真正的类型对象。
+- 默认情况下，`Annotated` 的元数据在这一步会被剥掉，只留下类型本体；要拿回元数据，得加上 `include_extras=True`。
+
+例如
 
 ```python
 from typing import Annotated, TypedDict, get_type_hints
@@ -235,12 +242,12 @@ class Label(TypedDict):
     title: Annotated[str, "窗口标题"]
 
 print(get_type_hints(Label))
-print(get_type_hints(Label, include_extras=True))
+print(get_type_hints(Label, include_extras=True))  # 保留元数据
 hint = get_type_hints(Label, include_extras=True)["title"]
-print(hint.__metadata__)
+print(hint.__metadata__)  # 打印元数据
 ```
 
-输出：
+输出
 
 ```text
 {'title': <class 'str'>}
@@ -279,10 +286,14 @@ NameError: name 'Missing' is not defined
 ```
 
 - `Node.__annotations__` 里 `next` 的类型是一段字符串，直接用它是拿不到真实类型的。
-- `get_type_hints` 把这些字符串按对象所在的名字空间求值，解析成真正的类型对象，所以 `get_type_hints(Node)["next"]` 得到 `__main__.Node | None`。
-- 代价是解析时机被推到了调用 `get_type_hints` 的那一刻：名字那时还没定义（拼错，或只存在于函数局部作用域里）会直接抛 `NameError`，上面 `Broken` 就是这样。
+- `get_type_hints` 把这些字符串解析成真正的类型对象。代价是解析时机被推到了调用 `get_type_hints` 的那一刻：名字那时还没定义（拼错，或只存在于函数局部作用域里）会直接抛 `NameError`，上面 `Broken` 就是这样。
 
-元数据取出来之后要有消费方才有意义：读注解的程序按自己的约定处理它，比如当作字段的说明文字，或者像 LangGraph 那样把字段说明与规则纳入代码。没有程序读它，它只是被存下来的字符串，和写在注释里没有区别。
+**易混淆点**：写注解时“类型还没有定义”和调用 `get_type_hints` 时“类型依旧没有定义”是两回事。前者可以用引号把类型注解暂时写成字符串来通过检查；后者发生在解析的那一刻，逃不过，只能抛出 `NameError`。
+
+- `Node` 的 `"Node | None"`：写 `class Node` 时 `Node` 确实还不存在，但等到 `get_type_hints(Node)` 被调用时，类已经创建完、`Node` 也已绑定在 `__main__` 的全局命名空间里，所以 `Node` 和 `None` 都能查到，拼出 `Node | None`。
+- `Broken` 的 `"Missing"`：这个名字从头到尾没有任何地方定义过，调用时在全局命名空间里查不到，于是抛 `NameError: name 'Missing' is not defined`。
+
+所以字符串注解只是把求值推迟到调用 `get_type_hints` 的那一刻，并不能保证解析成功；成功的前提是那一刻这个名字能在模块的全局命名空间里查到。上面提到的函数局部作用域同理：类定义在函数内部时，`Node` 只存在于函数的局部变量里，默认仍按模块全局区查找，同样会抛 `NameError`。
 
 ## 可选字段：total=False、Required 与 NotRequired
 
