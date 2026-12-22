@@ -338,19 +338,19 @@ from typing import NotRequired, Required, TypedDict, get_type_hints
 
 class ChatState(TypedDict, total=False):
     messages: list[str]
-    draft: str
-    step: Required[int]
+    draft   : str
+    step    : Required[int]
 
 class Reply(TypedDict):
     messages: list[str]
-    step: int
-    note: NotRequired[str]
+    step    : int
+    note    : NotRequired[str]
 
-missing_required: ChatState = {"draft": "写一半"}   # 缺了必填的 step
-unknown_key: ChatState = {"step": 1, "nope": 1}     # 可选键照样不能拼错
+missing_required: ChatState = {"draft": "写一半"}  # 缺了必填的 step
+unknown_key: ChatState = {"step": 1, "nope": 1}  # 可选键照样不能拼错
 
 def set_draft(state: ChatState) -> None:
-    state["draft"] = 123                             # 值类型仍然要匹配
+    state["draft"] = 123  # 值类型仍然要匹配
 ```
 
 mypy 2.5.0 对这三处写法的报告（行号来自完整文件；同一份完整报告里还有下一节合并相关的三条，这里先省略）：
@@ -361,7 +361,11 @@ optional_keys_check.py:50: error: Extra key "nope" for TypedDict "ChatState"  [t
 optional_keys_check.py:55: error: Value of "draft" has incompatible type "int"; expected "str"  [typeddict-item]
 ```
 
-检查器的规则可以归成三句：没写 `Required` 的键可以省，标了 `Required` 的键省了就报 `Missing key`；可选键仍然要拼对；值类型仍然要匹配（`NotRequired` 的 `note` 也是同一个规则）。
+检查器的规则可以归成三句：
+
+- 没写 `Required` 的键可以省，标了 `Required` 的键省了就报 `Missing key`；
+- 可选键仍然要拼对；
+- 值类型仍然要匹配（`NotRequired` 的 `note` 也是同一个规则）。
 
 运行时的类属性直接记着哪些键必填，字典本身仍是普通 `dict`：
 
@@ -395,7 +399,7 @@ state.get("messages", []) -> []
 reply: Reply = {"messages": ["你好"], "step": 1}
 print(f"__required_keys__  -> {sorted(Reply.__required_keys__)}")
 print(f"__optional_keys__  -> {sorted(Reply.__optional_keys__)}")
-print(f'"note" in reply     -> {"note" in reply}')
+print(f'"note" in reply    -> {"note" in reply}')
 try:
     reply["note"]
 except KeyError as error:
@@ -411,7 +415,7 @@ print(f"get_type_hints(Reply)['note']               -> {get_type_hints(Reply)['n
 ```text
 __required_keys__  -> ['messages', 'step']
 __optional_keys__  -> ['note']
-"note" in reply     -> False
+"note" in reply    -> False
 reply["note"]      -> KeyError: 'note'
 reply.get("note")  -> None
 get_type_hints(include_extras=True)['note'] -> typing.NotRequired[str]
@@ -420,7 +424,7 @@ get_type_hints(Reply)['note']               -> <class 'str'>
 
 - 检查器只管“构造时要不要写这个键”，读取时不拦：mypy 对直接 `state["messages"]` 不报错，没注意到就会在运行时抛 `KeyError`。读取可选键要自己用 `state.get("messages")` 或 `"messages" in state` 兜底。
 - `NotRequired` 在运行时只是注解上的包装：`get_type_hints(..., include_extras=True)` 得到 `typing.NotRequired[str]`，不带 `include_extras` 会剥成 `str`。
-- 实操建议：默认保持 `total=True`、只给个别字段加 `NotRequired`，以后新增可选字段不会动到已有键的必填性；只有大多数键都可省时再用 `total=False`。
+- 实操建议：默认保持 `total=True`、只给个别字段加 `NotRequired`，以后新增可选字段不会动到已有键的必填性；只有确认了大多数键都可省，才考虑用 `total=False`。
 
 ## 合并多个 TypedDict
 
@@ -443,8 +447,8 @@ class DraftState(Reply, total=False):
 print(f"RunState  __required_keys__ -> {sorted(RunState.__required_keys__)}")
 print(f"RunState  __optional_keys__ -> {sorted(RunState.__optional_keys__)}")
 state: RunState = {"messages": ["你好"], "step": 1, "role": "agent"}
-print(f"state keys        -> {sorted(state)}  (trace_id omitted)")
-print(f"type(state)       -> {type(state)}  (still a plain dict)")
+print(f"state keys  -> {sorted(state)}  (trace_id omitted)")
+print(f"type(state) -> {type(state)}  (still a plain dict)")
 print(f"DraftState __required_keys__ -> {sorted(DraftState.__required_keys__)}")
 print(f"DraftState __optional_keys__ -> {sorted(DraftState.__optional_keys__)}")
 ```
@@ -454,8 +458,8 @@ print(f"DraftState __optional_keys__ -> {sorted(DraftState.__optional_keys__)}")
 ```text
 RunState  __required_keys__ -> ['messages', 'role', 'step']
 RunState  __optional_keys__ -> ['note', 'trace_id']
-state keys        -> ['messages', 'role', 'step']  (trace_id omitted)
-type(state)       -> <class 'dict'>  (still a plain dict)
+state keys  -> ['messages', 'role', 'step']  (trace_id omitted)
+type(state) -> <class 'dict'>  (still a plain dict)
 DraftState __required_keys__ -> ['messages', 'step']
 DraftState __optional_keys__ -> ['draft', 'note']
 ```
