@@ -161,7 +161,7 @@ len(state) -> 3  (was 2 before the write)
 
 ## Annotated：给字段的说明，不改变类型
 
-比如 `messages` 的说明“按时间顺序排列”，或者单位、取值范围这类约定，除了写注释还能放哪？`Annotated` 可以把它们挂在类型上，比如写成 `Annotated[list[str], "消息列表，按时间顺序排列"]`。下面三个字段的基础类型都是 `str`，元数据分别是字符串、函数、数字加 dict（节选，省略 docstring）：
+比如 `messages` 的说明“按时间顺序排列”，或者单位、取值范围这类约定，除了写注释还能放哪？`Annotated` 可以把它们挂在类型上，作为元数据。例如
 
 ```python
 from typing import Annotated, TypedDict
@@ -170,9 +170,9 @@ def check_range(value: str) -> None:
     pass
 
 class Field(TypedDict):
-    title: Annotated[str, "窗口标题"]
-    label: Annotated[str, check_range]
-    note: Annotated[str, 1, {"max": 5}]
+    title: Annotated[str, "窗口标题"]      # 元数据：字符串
+    label: Annotated[str, check_range]    # 元数据：函数
+    note : Annotated[str, 1, {"max": 5}]  # 元数据：数字 + 字典
 
 def show(text: str) -> None:
     pass
@@ -193,9 +193,9 @@ state["title"] = state["note"]  # 两边元数据不同，基础类型都是 str
 bad: Annotated[int, "数字"] = state["title"]   # 唯一被报错的一行
 ```
 
-- 元数据可以是任意 Python 对象；类型后面可以跟一个或多个（逗号分隔）元数据对象。
-- 对类型检查器来说，`title`、`label`、`note` 都还是 `str`。那些说明只能由读注解的程序自己取出来用（比如当作字段的说明文字，或交给下游框架消费）；没有程序读它时，它就只是一个被存下来的信息。
-- `Annotated` 不改变类型本身，检查器比较的始终是基础类型 `T`，元数据对它完全透明。
+- 元数据可以是任意 Python 对象；类型后面可以跟一个或多个（用逗号 `,` 分隔）元数据对象。
+- 对类型检查器来说，`title`、`label`、`note` 都是 `str`。元数据只能由读注解的程序自己取出来用（比如当作字段的说明文字，或交给下游框架消费）；没有程序读它时，它就只是一个被存下来的信息。
+- `Annotated` 不改变类型本身，检查器比较的始终是字段类型，而不检查元数据。
 
 mypy 2.5.0 的输出（行号来自完整文件）：
 
@@ -204,21 +204,25 @@ metadata_check.py:46: error: Incompatible types in assignment (expression has ty
 Found 1 error in 1 file (checked 1 source file)
 ```
 
-只报了基础类型不匹配的那一行，元数据差异一处都没提。结论是元数据不会造出新类型：`Annotated[int, "秒"]` 和 `Annotated[int, "毫秒"]` 在检查器眼里都是 `int`，互相赋值、传参都不报错——想靠说明文字区分单位是无效的。要真正区分，用 `NewType` 或彼此独立的类，比如：
+只报了基础类型不匹配的那一行，元数据差异一处都没提。因此，元数据不影响字段类型的判断：`Annotated[int, "秒"]` 和 `Annotated[int, "毫秒"]` 在检查器眼里都是 `int`，互相赋值、传参都不报错——没法靠说明文字，让检查器区分两个基础类型相同的字段。要做到这一点，得用 `NewType` 或彼此独立的类，比如：
 
 ```python
 from typing import NewType
 
 Seconds = NewType("Seconds", int)
-Millis = NewType("Millis", int)
+Millis  = NewType("Millis" , int)
 
 def wait(seconds: Seconds) -> None:
     pass
 
-wait(Millis(500))  # mypy: Argument 1 to "wait" has incompatible type "Millis"; expected "Seconds"  [arg-type]
+wait(Millis(500))
 ```
 
-`Seconds` 和 `Millis` 是两种不同的数据类型，传错时 mypy 直接报不兼容。所以元数据只是一段被存下来的信息，约束要由读注解的程序自己实现；没有程序读取元数据时，它没有价值。
+这段代码中，`Seconds` 和 `Millis` 被 `NewType` 设置为了两种不同的数据类型。于是，最后一行的传参，mypy 直接报类型不兼容：
+
+```
+mypy: Argument 1 to "wait" has incompatible type "Millis"; expected "Seconds"  [arg-type]
+```
 
 ## 把注解和元数据读出来
 
