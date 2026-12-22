@@ -293,7 +293,38 @@ NameError: name 'Missing' is not defined
 - `Node` 的 `"Node | None"`：写 `class Node` 时 `Node` 确实还不存在，但等到 `get_type_hints(Node)` 被调用时，类已经创建完、`Node` 也已绑定在 `__main__` 的全局命名空间里，所以 `Node` 和 `None` 都能查到，拼出 `Node | None`。
 - `Broken` 的 `"Missing"`：这个名字从头到尾没有任何地方定义过，调用时在全局命名空间里查不到，于是抛 `NameError: name 'Missing' is not defined`。
 
-所以字符串注解只是把求值推迟到调用 `get_type_hints` 的那一刻，并不能保证解析成功；成功的前提是那一刻这个名字能在模块的全局命名空间里查到。上面提到的函数局部作用域同理：类定义在函数内部时，`Node` 只存在于函数的局部变量里，默认仍按模块全局区查找，同样会抛 `NameError`。
+所以字符串注解只是把求值推迟到调用 `get_type_hints` 的那一刻，并不能保证解析成功；成功的前提是那一刻这个名字能在模块的全局命名空间里查到。
+
+上面说的模块全局命名空间，指的是类所在的模块（`sys.modules[cls.__module__]`）的全局变量区，不包括任何函数的局部变量。类定义在函数内部时，它的字符串注解默认仍按模块全局区查找，函数里定义的其他类型即使当时可见也查不到：
+
+```python
+from typing import get_type_hints
+
+def build():
+    class Inner:
+        pass
+
+    class Outer:
+        inner: "Inner"
+
+    print(get_type_hints(Outer, localns={"Inner": Inner}))
+    return Outer
+
+Outer = build()
+try:
+    get_type_hints(Outer)
+except NameError as error:
+    print(f"NameError: {error}")
+```
+
+输出
+
+```text
+{'inner': <class '__main__.build.<locals>.Inner'>}
+NameError: name 'Inner' is not defined
+```
+
+`Inner` 和 `Outer` 都在函数 `build` 内部定义：写 `"Inner"` 时这个名字在局部作用域里可见，但 `get_type_hints(Outer)` 只查模块全局区，而 `Inner` 从未绑定到模块全局，所以照样抛 `NameError`，原因和 `Broken` 的 `"Missing"` 相同。确实要在函数内部定义类并用字符串注解，可以显式传入 `localns`（如上面的 `localns={"Inner": Inner}`），或者把相关名字放进模块全局。
 
 ## 可选字段：total=False、Required 与 NotRequired
 
