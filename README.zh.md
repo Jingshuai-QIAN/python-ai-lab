@@ -37,7 +37,7 @@ python/
 ### 类型与数据
 
 - [x] `pydantic` v2，用于结构化 LLM 或 API 输出，包括校验模型生成的内容
-- [ ] `TypedDict` 与 `Annotated`，LangGraph 状态与工具 schema 期待的形状
+- [x] `TypedDict` 与 `Annotated`，LangGraph 状态与工具 schema 期待的形状
 - [ ] `Literal` 与 `Protocol`：限定取值，以及不继承也能匹配接口
 - [ ] `dataclass` 与 `field` 默认值：可变默认值陷阱与 `default_factory`
 

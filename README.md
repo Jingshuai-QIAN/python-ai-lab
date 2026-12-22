@@ -37,7 +37,7 @@ Tick a box when the topic has a working example and a written conclusion, not wh
 ### Types and data
 
 - [x] `pydantic` v2 models for structured LLM or API output, including validation of model-generated fields
-- [ ] `TypedDict` and `Annotated`, the shapes LangGraph state and tool schemas expect
+- [x] `TypedDict` and `Annotated`, the shapes LangGraph state and tool schemas expect
 - [ ] `Literal` and `Protocol`: constraining values, and matching an interface without inheriting
 - [ ] `dataclass` and `field` defaults: the mutable-default trap and `default_factory`
 
