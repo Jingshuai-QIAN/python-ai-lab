@@ -428,7 +428,7 @@ get_type_hints(Reply)['note']               -> <class 'str'>
 
 ## 合并多个 TypedDict
 
-状态由几个来源的字段拼成（消息 + 步骤 + 审计信息），或几组公共字段被多处复用时，可以把公共字段各自声明成 `TypedDict`，再用继承合并。合并后键是并集，每个键的必填或可选按它原来所在的声明保留。沿用上一节的 `Reply`：
+状态由几个来源的字段拼成（如，消息 + 步骤 + 审计信息），或几组公共字段被多处复用时，可以把公共字段各自声明成 `TypedDict`，再用继承合并。合并后，键是并集，每个键的必填或可选按**它原来所在的声明**保留。沿用上一节的 `Reply`：
 
 ```python
 class Audit(TypedDict, total=False):
@@ -464,15 +464,15 @@ DraftState __required_keys__ -> ['messages', 'step']
 DraftState __optional_keys__ -> ['draft', 'note']
 ```
 
-- `RunState` 合并了 `Reply`、`Audit` 和新增的 `role`：`Reply` 里的 `messages`、`step` 和新增的 `role` 必填，`Reply` 的 `note` 与 `Audit` 的 `trace_id` 可选。
-- 子类上写 `total=False` 只影响新增的键（`DraftState` 只有 `draft` 变成可选，继承来的键保持原样）。
+- `RunState` 合并了 `Reply`、`Audit` 和新增的 `role`。
+- 子类上写 `total=False` 只影响新增的键（新增的 `draft` 变成可选，继承来的键保持原样）。
 
 合并后的声明仍要满足各键原本的必填性，冲突也会在类定义处被检查器报出来：
 
 ```python
-merged_missing: RunState = {"messages": [], "step": 0}   # 合并后仍缺必填的 role
+merged_missing: RunState = {"messages": [], "step": 0}  # 合并后仍缺必填的 role
 
-class ConflictState(ChatState, Reply):
+class ConflictState(ChatState, Reply):  # 上一章节的两个 class
     pass
 
 class WrongTypeState(Reply):
@@ -491,7 +491,7 @@ optional_keys_check.py:72: error: Definition of field "step" incompatible with b
 - `ConflictState` 里同一个键 `messages` 在一个基类必填、在另一个基类可选，合并被拒绝。
 - `WrongTypeState` 用不兼容的类型（`str`）重定义基类 `Reply` 的 `step`（`int`），也被拒绝。
 
-## 合起来用与落点
+## 合起来用与实践落点
 
 `TypedDict` 和 `Annotated` 合起来回答“这份数据长什么样”：键与类型交给 `TypedDict`，额外的说明交给 `Annotated`。实际工作里的落点大概是这几件事：
 
@@ -500,4 +500,4 @@ optional_keys_check.py:72: error: Definition of field "step" incompatible with b
 - 阅读真实代码里的 `Annotated[str, "说明"]` 这类写法，分清哪部分是类型、哪部分是元数据。
 - 可选字段与声明合并：`total=False` / `NotRequired` 控制哪些键可省，多个 `TypedDict` 用继承合并。
 
-回到开头：编辑期检查器替你记得这份声明，运行时它仍是普通 `dict`，坏数据不会自己停下。想同时要运行时校验，就让 pydantic 守门口；这份声明负责把程序内部数据的形状写在一处，让写代码、改字段的那几分钟轻松一点。
+回到开头：编辑期检查器替你记得这份声明。但运行时它仍是普通 `dict`，坏数据不会自己停下；想要运行时校验，就让 pydantic 守门。`TypedDict` 和 `Annotated` 的声明负责把程序内部数据的形状写在一处，让写代码、改字段的那几分钟轻松一点。
