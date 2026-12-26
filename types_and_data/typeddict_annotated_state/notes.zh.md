@@ -1,5 +1,7 @@
 # TypedDict 与 Annotated：给字典和类型写声明
 
+[English](notes.md) | **简体中文**
+
 假设程序里有一个 `state` 字典在几个函数之间传来传去。按计划，有个字段是 `messages`，但某次你错写成了 `state["mesages"]`，编辑器没有反应，直到跑起来才抛出 `KeyError`……而且，这些约定只写在注释里，改一处得翻好几处代码。`dict[str, Any]` 的类型标注显得宽泛无力，约等于什么也没说。
 
 `TypedDict` 和 `Annotated` 要解决的就是这件事：

@@ -1,5 +1,7 @@
 # TypedDict and Annotated: writing declarations for dictionaries and types
 
+**English** | [简体中文](notes.zh.md)
+
 Suppose your program passes a `state` dictionary back and forth between several functions. The plan says one field is `messages`, but at some point you mistype `state["mesages"]`. The editor does not react, and only when the program runs does it raise `KeyError`... And these conventions live only in comments, so changing one thing means digging through several places in the code. The type annotation `dict[str, Any]` looks broad and powerless, roughly equivalent to saying nothing at all.
 
 `TypedDict` and `Annotated` exist to solve exactly this:

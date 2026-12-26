@@ -1,5 +1,7 @@
 # Pydantic: turning an LLM's string response into a dependable object
 
+**English** | [简体中文](notes.zh.md)
+
 When you want your program to use a model's answer directly, the most convenient thing to ask for is JSON. But JSON already looks a lot like an object, and yet by the time it reaches you it is still just a `str`. `json.loads` can turn that text into a dictionary, but it won't check field types, required fields, or value ranges for you. Pydantic can: you write field types, required fields, and value ranges into a single model definition, and it handles parsing and validation in one go.
 
 This post and its code are based on pydantic 2.14.4.
