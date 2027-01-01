@@ -43,19 +43,20 @@ STEPS = [
         [
             "打印 `Calling add_async`",
             "`pending_sum = add_async(2, 3)`",
-            "只创建协程对象，函数体还没执行",
+            "`add_async` 的函数体还没执行",
+            "打印 `Got: coroutine`",
             "打印 `About to await`",
         ],
     ),
-    ("call", "main", "事件循环", "`await pending_sum`：`main` 挂起，交还控制权", True),
+    ("call", "main", "事件循环", "`await pending_sum`：`main` 挂起，把控制权交还事件循环", True),
     ("band", "begins", "`main` 挂起期间"),
     ("call", "事件循环", "add_async", "驱动 `add_async` 执行，打印 `Inside add_async`", False),
     ("ret", "add_async", "main", "`return 5`，`5` 就是 `await pending_sum` 的值", True),
     ("band", "ends", ""),
-    ("call", "事件循环", "main", "恢复 `main`，从 `await` 后面继续", True),
+    ("call", "事件循环", "main", "把控制权交给 `main`，从 `await` 后面继续", True),
     ("note", ["`result` 得到 `5`，打印 `Got: 5`", "`main` 走到末尾，正常返回"]),
     ("ret", "main", "事件循环", "`main` 结束，控制权回到事件循环", False),
-    ("ret", "事件循环", "asyncio.run", "没有待运行的协程，关闭事件循环，`asyncio.run` 返回", False),
+    ("ret", "事件循环", "asyncio.run", "没有待运行的协程，`asyncio.run` 关闭事件循环并返回", False),
 ]
 
 
@@ -170,7 +171,7 @@ def render():
     header_top = 96
     header_height = 36
     footer_top = content_bottom + 10
-    height = footer_top + 74
+    height = footer_top + 98
 
     image = Image.new("RGB", (WIDTH * SCALE, round(height * SCALE)), PAPER)
     draw = ImageDraw.Draw(image)
@@ -269,13 +270,20 @@ def render():
         draw,
         32,
         footer_top + 26,
-        segments("实线：把控制权交给下一个执行者　虚线：执行结束，交还控制权或返回值", 13),
+        segments("实线：控制权交给下一个执行者　虚线：执行结束，交还控制权或返回值", 13),
         MUTED,
     )
     draw_line(
         draw,
         32,
         footer_top + 50,
+        segments("白底方框：同一个协程连续执行的语句，中途不交还控制权", 13),
+        MUTED,
+    )
+    draw_line(
+        draw,
+        32,
+        footer_top + 74,
         segments("简化视角：事件循环「驱动协程」这一步，第 2 节会看到实际由任务（`Task`）完成", 13),
         MUTED,
     )

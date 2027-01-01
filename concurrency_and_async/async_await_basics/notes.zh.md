@@ -74,9 +74,11 @@ Got: 5
 
 ### 从 `asyncio.run(main())` 到 `await`：控制权和返回值怎么走
 
-把上面这三样连起来，就是这个例子从启动到结束的完整过程。下图仍然用这段代码，按时间从上往下读，四条竖线从左到右分别是 `asyncio.run`、事件循环、`main` 和 `add_async`。
+`asyncio.run` 启动时会创建一个**事件循环**（event loop）。协程对象自己不会运行，真正执行它的是事件循环：事件循环在自己的线程上一次只运行一个协程，并决定此刻轮到哪一个。下文说的**控制权**指的就是这个位置：某个协程在事件循环线程上运行时，控制权就在它手里；它挂起或者结束时，控制权回到事件循环，再由事件循环决定下一步执行谁。
 
-![main 在 await pending_sum 处挂起，控制权交回事件循环；add_async 的返回值由 await 表达式交给 main](images/control_handoff.png)
+下图仍然用上面那段代码，按时间从上往下读，四条竖线从左到右分别是 `asyncio.run`、事件循环、`main` 和 `add_async`。
+
+![main 在 await pending_sum 处把控制权交还事件循环；add_async 的返回值由 await 表达式交给 main](images/control_handoff.png)
 
 图里画的是简化后的视角：事件循环「驱动某个协程执行」这一步，第 2 节会看到实际被调度的是包着协程的任务（`Task`）。另外，`return 5` 那条虚线直接从 `add_async` 指向 `main`，因为 `5` 是 `await pending_sum` 这个表达式的结果，不必先回到事件循环再转手。
 
