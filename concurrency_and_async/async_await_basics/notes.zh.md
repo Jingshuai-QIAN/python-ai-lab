@@ -10,9 +10,11 @@
 
 ### 对比普通函数和用 `async def` 定义的协程函数
 
-同样是算 `2 + 3`，调用普通函数 `add(2, 3)` 就能拿到 `5`。如果把函数定义改成 `async def`，调用 `add_async(2, 3)` 时，连加法都还没开始做。
+同样是算 `2 + 3`，调用普通函数 `add(2, 3)` 时，Python 会立即执行函数体，算出并返回 `5`。调用协程函数 `add_async(2, 3)` 时，Python 会先返回一个协程对象。此时函数体里的第一条语句还没执行。在下面的例子里，我们把这个对象保存到 `pending_sum`，等执行到 `await pending_sum` 时，Python 才开始执行 `add_async` 的函数体。
 
-怎么验证？在两个函数的第一行各放一条 `print`。只要进入函数体，就能看到对应的 `Inside` 消息。再把调用协程函数和等待结果分成两行，看看消息出现在哪一步。
+怎么知道函数体什么时候开始执行？我们把 `print` 放在两个函数体的第一行。`add` 一开始执行就会打印 `Inside add`，`add_async` 一开始执行就会打印 `Inside add_async`。
+
+如果直接写 `await add_async(2, 3)`，调用和 `await` 紧挨着，单看输出就分不清是哪一步让函数体开始执行。把这两步拆开，就能在调用返回后、执行 `await` 前打印一行 `About to await`（即将执行 `await`）。如果调用时就执行了函数体，`Inside add_async` 应该出现在这行之前。如果等到 `await` 时才执行，它就会出现在这行之后。
 
 ```python
 import asyncio
