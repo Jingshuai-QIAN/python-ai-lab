@@ -16,8 +16,6 @@
 
 如果直接写 `await add_async(2, 3)`，调用和 `await` 紧挨着，单看输出就分不清是哪一步让函数体开始执行。把这两步拆开，就能在调用返回后、执行 `await` 前打印一行 `About to await`（即将执行 `await`）。如果调用时就执行了函数体，`Inside add_async` 应该出现在这行之前。如果等到 `await` 时才执行，它就会出现在这行之后。
 
-读代码时，可以先看最后一行 `asyncio.run(main())`。`asyncio` 是 Python 标准库中用来运行和调度协程的模块。`main` 也是协程函数，所以调用 `main()` 只会创建一个协程对象。外层的 `asyncio.run(...)` 负责运行这个协程，直到它结束。因此，下面的打印顺序要从 `main` 的第一条语句开始看。
-
 ```python
 import asyncio
 
@@ -65,6 +63,14 @@ Got: 5
 先看普通函数。`Inside add` 出现在 `Got: 5` 之前。执行 `result = add(2, 3)` 时，Python 先进入 `add`，打印消息、计算加法，再把返回的 `5` 赋给 `result`。
 
 再看协程函数。`Got: coroutine` 表明调用 `add_async(2, 3)` 得到的是一个协程对象。`Inside add_async` 出现在 `About to await` 之后，说明调用返回时，函数体还没开始执行。等 `main` 执行到 `result = await pending_sum` 时，Python 才进入 `add_async`，打印消息、计算加法，再把返回的 `5` 赋给 `result`。
+
+### 上面代码里的 `asyncio`、`asyncio.run()` 和 `await`
+
+- `asyncio`：Python 标准库中用来运行和调度协程的模块。例子开头用 `import asyncio` 引入。
+- `asyncio.run(...)`：运行传进去的协程对象，直到它结束。
+    - 代码最后一行 `asyncio.run(main())` 就是这样启动 `main` 的。
+    - `main` 也是协程函数，调用 `main()` 只会创建一个协程对象，真正让它跑起来的是外层的 `asyncio.run(...)`，所以打印顺序要从 `main` 的第一条语句开始看。
+- `await`：在异步函数里等一个操作完成，并取回它的结果。例子里的 `result = await pending_sum` 等协程对象执行完，把返回的 `5` 赋给 `result`。
 
 ### 在函数外面能直接写 `await` 吗？
 
