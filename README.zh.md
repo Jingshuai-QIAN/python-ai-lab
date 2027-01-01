@@ -12,20 +12,44 @@
 
 ```text
 python/
-├── README.md                           # 英文学习清单
-├── README.zh.md                        # 中文学习清单，条目与英文版一一对应
-├── requirements.txt                    # 所有专题共用的依赖，装一次就够
-└── types_and_data/                     # 分区文件夹，名称取自清单的分区标题
-    └── pydantic_structured_output/     # 一个清单项对应一个专题文件夹
-        ├── demo/                       # 该专题的脚本，一个文件讲一件事
-        │   ├── internal_dataclass.py   # 可信来源下 dataclass 就够
-        │   ├── lax_validation.py       # 默认 lax 模式：转换表、语义边界与 strict 开关
-        │   ├── parse_manually.py       # 不用 pydantic 处理同一份响应
-        │   ├── parse_with_pydantic.py  # 用 BaseModel 处理同一份响应
-        │   └── sample_responses.py     # 模型实际返回的样子
-        ├── demo.py                     # 唯一入口，依次运行上面的脚本
-        ├── notes.md                    # 写下的结论，英文版
-        └── notes.zh.md                 # 同一份结论的中文版
+├── README.md                               # 英文学习清单
+├── README.zh.md                            # 中文学习清单，条目与英文版一一对应
+├── requirements.txt                        # 所有专题共用的依赖，装一次就够
+├── types_and_data/                         # 分区文件夹，名称取自清单的分区标题
+│   ├── pydantic_structured_output/         # 一个清单项对应一个专题文件夹
+│   │   ├── demo/                           # 该专题的脚本，一个文件讲一件事
+│   │   │   ├── internal_dataclass.py       # 可信来源下 dataclass 就够
+│   │   │   ├── lax_validation.py           # 默认 lax 模式：转换表、语义边界与 strict 开关
+│   │   │   ├── optional_fields.py          # Optional[X] 与有默认值的字段是两件事
+│   │   │   ├── parse_manually.py           # 不用 pydantic 处理同一份响应
+│   │   │   ├── parse_with_pydantic.py      # 用 BaseModel 处理同一份响应
+│   │   │   └── sample_responses.py         # 模型实际返回的样子
+│   │   ├── demo.py                         # 唯一入口，依次运行上面的脚本
+│   │   ├── notes.md                        # 写下的结论，英文版
+│   │   └── notes.zh.md                     # 同一份结论的中文版
+│   └── typeddict_annotated_state/          # 同样布局，TypedDict 与 Annotated 专题
+│       ├── demo/                           # 该专题的脚本，一个文件讲一件事
+│       │   ├── metadata_check.py           # metadata_is_transparent.py 的输入：带元数据的参数
+│       │   ├── metadata_is_transparent.py  # Annotated 的元数据既不改变检查视角，也不改变运行时类型
+│       │   ├── no_runtime_validation.py    # TypedDict 运行时就是普通 dict，不做任何校验
+│       │   ├── optional_keys.py            # 可选键与合并声明，检查器视角与运行时视角
+│       │   ├── optional_keys_check.py      # optional_keys.py 的输入：total=False、Required、NotRequired 与继承合并
+│       │   ├── typo_comparison.py          # 用 mypy 分别检查普通 dict 与 TypedDict 写法的同一份状态
+│       │   ├── typo_plain_dict.py          # 同一份状态不加声明：检查器保持沉默
+│       │   └── typo_typeddict.py           # 同一份状态加上声明：检查器标出每处拼写错误
+│       ├── demo.py                         # 唯一入口，依次运行上面的脚本
+│       ├── notes.md                        # 写下的结论，英文版
+│       └── notes.zh.md                     # 同一份结论的中文版
+└── concurrency_and_async/                  # 异步相关清单项的分区文件夹
+    └── async_await_basics/                 # 一个清单项对应一个专题文件夹
+        ├── demo/                           # 该专题的脚本，一个文件讲一件事
+        │   └── compare_calls.py            # 在函数体内打印，看出调用何时真正开始
+        ├── images/                         # 笔记引用的图片
+        │   └── control_handoff.png         # 控制权在调用方与协程之间转移的时序图
+        ├── demo.py                         # 唯一入口，运行上面的脚本
+        ├── make_images.py                  # 生成 images/ 里的图
+        ├── notes.md                        # 写下的结论，英文版
+        └── notes.zh.md                     # 同一份结论的中文版
 ```
 
 不入 Git 的文件不在树中列出：虚拟环境、缓存、`tmp/`，以及 `.gitignore` 里列出的私人工作笔记。
