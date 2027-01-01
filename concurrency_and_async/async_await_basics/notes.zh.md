@@ -16,6 +16,8 @@
 
 如果直接写 `await add_async(2, 3)`，调用和 `await` 紧挨着，单看输出就分不清是哪一步让函数体开始执行。把这两步拆开，就能在调用返回后、执行 `await` 前打印一行 `About to await`（即将执行 `await`）。如果调用时就执行了函数体，`Inside add_async` 应该出现在这行之前。如果等到 `await` 时才执行，它就会出现在这行之后。
 
+读代码时，可以先看最后一行 `asyncio.run(main())`。`asyncio` 是 Python 标准库中用来运行和调度协程的模块。`main` 也是协程函数，所以调用 `main()` 只会创建一个协程对象。外层的 `asyncio.run(...)` 负责运行这个协程，直到它结束。因此，下面的打印顺序要从 `main` 的第一条语句开始看。
+
 ```python
 import asyncio
 
@@ -62,8 +64,21 @@ Got: 5
 
 先看普通函数。`Inside add` 出现在 `Got: 5` 之前。执行 `result = add(2, 3)` 时，Python 先进入 `add`，打印消息、计算加法，再把返回的 `5` 赋给 `result`。
 
-再看协程函数。`Calling add_async` 后面紧跟着 `Got: coroutine`。这行打印的是 `pending_sum` 的类型名。`add_async` 是协程函数，调用它得到的 `pending_sum` 是一个协程对象，保存着这次调用传入的两个数。
+再看协程函数。`Got: coroutine` 表明调用 `add_async(2, 3)` 得到的是一个协程对象。`Inside add_async` 出现在 `About to await` 之后，说明调用返回时，函数体还没开始执行。等 `main` 执行到 `result = await pending_sum` 时，Python 才进入 `add_async`，打印消息、计算加法，再把返回的 `5` 赋给 `result`。
 
-关键在于，直到打印完 `About to await`，我们都没看到 `Inside add_async`。在这个例子里，执行到 `result = await pending_sum` 时，Python 才进入 `add_async`，打印消息并返回 `5`。
+### 每个用到 `await` 的函数都要用 `asyncio.run()` 启动吗？
 
-这里特意让 `add_async` 只做加法。即使函数体里没有 `await`，用 `async def` 定义的这个函数依然是协程函数。例子里的 `await` 写在调用方 `main` 里，脚本最后一行用 `asyncio.run(main())` 启动它。
+不需要。这个脚本只在入口处用一次 `asyncio.run(main())`。之后，`main` 按顺序执行，打印完 `About to await`，下一步就会执行 `await pending_sum`。等 `add_async` 返回结果后，`main` 才会继续执行最后一条 `print`。
+
+`add_async` 自己只做加法，没有需要等待的操作，所以它的函数体里没有 `await`。假如在加法前加一行 `await asyncio.sleep(1)`，让它先等一秒，`main` 仍然可以用原来的 `await pending_sum` 等它算完，无需再调用一次 `asyncio.run()`。
+
+### 在函数外面能直接写 `await` 吗？
+
+在普通的 `.py` 脚本里，`await` 必须写在 `async def` 定义的函数体内。直接在文件顶层写 `result = await add_async(2, 3)` 会报语法错误。如果脚本只需要运行这一次加法，保留上面的 `import asyncio` 和 `add_async` 定义，就可以省去 `main`，直接在文件顶层写下面两行。这里的 `asyncio.run()` 会把协程返回的 `5` 交给调用方。
+
+```python
+result = asyncio.run(add_async(2, 3))
+print(result)
+```
+
+有些交互环境支持在函数外直接写 `await`。例如，在终端运行 `python -m asyncio` 打开异步交互环境后，先定义上面的 `add_async`，就可以直接输入 `await add_async(2, 3)`。
