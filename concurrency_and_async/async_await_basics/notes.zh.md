@@ -72,6 +72,14 @@ Got: 5
     - `main` 也是协程函数，调用 `main()` 只会创建一个协程对象，真正让它跑起来的是外层的 `asyncio.run(...)`，所以打印顺序要从 `main` 的第一条语句开始看。
 - `await`：在异步函数里等一个操作完成，并取回它的结果。例子里的 `result = await pending_sum` 等协程对象执行完，把返回的 `5` 赋给 `result`。
 
+### 从 `asyncio.run(main())` 到 `await`：控制权和返回值怎么走
+
+把上面这三样连起来，就是这个例子从启动到结束的完整过程。下图仍然用这段代码，按时间从上往下读，四条竖线从左到右分别是 `asyncio.run`、事件循环、`main` 和 `add_async`。
+
+![main 在 await pending_sum 处挂起，控制权交回事件循环；add_async 的返回值由 await 表达式交给 main](images/control_handoff.png)
+
+图里画的是简化后的视角：事件循环「驱动某个协程执行」这一步，第 2 节会看到实际被调度的是包着协程的任务（`Task`）。另外，`return 5` 那条虚线直接从 `add_async` 指向 `main`，因为 `5` 是 `await pending_sum` 这个表达式的结果，不必先回到事件循环再转手。
+
 ### 在函数外面能直接写 `await` 吗？
 
 在普通的 `.py` 脚本里，`await` 必须写在 `async def` 定义的函数体内。直接在文件顶层写 `result = await add_async(2, 3)` 会报语法错误。
